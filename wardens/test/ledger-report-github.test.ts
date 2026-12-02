@@ -1,6 +1,18 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { projectLedgerDir } from "../src/ledger/report/coverage.ts";
 import {
   fetchMainCommits,
   fetchMergedPulls,
@@ -22,6 +34,8 @@ import {
   reportSchema,
   unavailableBlock,
 } from "../src/ledger/report/render.ts";
+import { ledgerProjectDirectory } from "../src/ledger/writer.ts";
+import { writeAnchor } from "../src/sync/anchor.ts";
 import { TRAILER_PATTERN } from "../src/trailer.ts";
 import {
   ledgerDirectory,
@@ -46,6 +60,7 @@ import {
   sha,
   type World,
 } from "./fixtures/ledger-gh/builders.ts";
+import { repoRoot, tempRepo } from "./support.ts";
 
 const REPO = "example-org/example-repo";
 const NOW = new Date("2026-11-20T12:00:00.000Z");
@@ -1065,5 +1080,170 @@ describe("output and JSON shape of the new metrics", () => {
     const { result } = run(DAY, world());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
+  });
+});
+
+describe("the Ledger location, shared with the writer", () => {
+  it("names the same directory as the writer's location", () => {
+    const home = tempHome();
+    expect(ledgerProjectDirectory(home, "lunarhunt")).toBe(
+      ledgerDirectory(home),
+    );
+    expect(ledgerProjectDirectory(home, "other-project")).toBe(
+      ledgerDirectory(home, "other-project"),
+    );
+  });
+
+  it("gives null, never an error, when the home, primary, Charter or project is unusable", () => {
+    const home = tempHome();
+    const primary = realpathSync(tempRepo());
+    try {
+      expect(projectLedgerDir(home, primary)).toBe(ledgerDirectory(home));
+      expect(projectLedgerDir(null, primary)).toBeNull();
+      expect(projectLedgerDir(home, null)).toBeNull();
+      expect(projectLedgerDir(home, join(primary, "missing"))).toBeNull();
+      const charter = readFileSync(
+        join(primary, "panopticon.charter.yaml"),
+        "utf8",
+      );
+      for (const project of ["Bad_Name", "../escape", "a/b", "_unknown"]) {
+        writeFileSync(
+          join(primary, "panopticon.charter.yaml"),
+          charter.replace(/^project: .*$/m, `project: ${project}`),
+        );
+        expect(projectLedgerDir(home, primary), project).toBeNull();
+      }
+      writeFileSync(join(primary, "panopticon.charter.yaml"), "invalid: [\n");
+      expect(projectLedgerDir(home, primary)).toBeNull();
+    } finally {
+      rmSync(primary, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("wardens ledger report reads the project Ledger directory (CLI)", () => {
+  // The built bundle is the only way to a trusted primary: it sits in `<primary>/wardens/dist`.
+  const outDir = mkdtempSync(join(repoRoot, "wardens", ".bundle-test-"));
+  const bundle = join(outDir, "wardens.mjs");
+  const cleanup: string[] = [outDir];
+
+  beforeAll(() => {
+    execFileSync("pnpm", ["exec", "tsup", "--out-dir", outDir], {
+      cwd: join(repoRoot, "wardens"),
+      stdio: "pipe",
+    });
+  }, 60_000);
+
+  afterAll(() => {
+    for (const path of cleanup) {
+      rmSync(path, { recursive: true, force: true });
+    }
+  });
+
+  /** A temporary HOME, an anchored primary with the bundle, and a `gh` that finds nothing. */
+  function setup(): { home: string; primary: string; env: NodeJS.ProcessEnv } {
+    const home = tempHome();
+    const primary = realpathSync(tempRepo());
+    const bin = mkdtempSync(join(tmpdir(), "ledger-gh-bin-"));
+    cleanup.push(home, primary, bin);
+    mkdirSync(join(primary, "wardens", "dist"), { recursive: true });
+    cpSync(bundle, join(primary, "wardens", "dist", "wardens.mjs"));
+    cpSync(
+      join(repoRoot, "wardens", "schema"),
+      join(primary, "wardens", "schema"),
+      { recursive: true },
+    );
+    writeAnchor(home, primary);
+    const gh = join(bin, "gh");
+    writeFileSync(
+      gh,
+      '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "gh version 2.50.0"; else echo "[[]]"; fi\n',
+    );
+    chmodSync(gh, 0o755);
+    return { home, primary, env: { PATH: bin, HOME: home } };
+  }
+
+  function report(fixture: ReturnType<typeof setup>, extra: string[] = []) {
+    return spawnSync(
+      process.execPath,
+      [
+        join(fixture.primary, "wardens", "dist", "wardens.mjs"),
+        "ledger",
+        "report",
+        "--since",
+        "2026-11-01",
+        "--until",
+        "2026-11-10",
+        "--repo",
+        REPO,
+        ...extra,
+      ],
+      { cwd: fixture.primary, encoding: "utf8", env: fixture.env },
+    );
+  }
+
+  function coverage(fixture: ReturnType<typeof setup>): string | null {
+    const res = report(fixture, ["--json"]);
+    expect(res.status, res.stderr).toBe(0);
+    return reportSchema.parse(JSON.parse(res.stdout)).sources
+      .ledger_coverage_start;
+  }
+
+  function write(dir: string, records: ReturnType<typeof sampleRecord>[]) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "events.jsonl"),
+      records.map((record) => `${JSON.stringify(record)}\n`).join(""),
+    );
+  }
+
+  it("takes the coverage start from the record of the project directory", () => {
+    const fixture = setup();
+    write(ledgerDirectory(fixture.home), [
+      sampleRecord({ ts: "2026-11-08T10:00:00.000Z" }),
+      sampleRecord({ ts: "2026-11-09T10:00:00.000Z" }),
+    ]);
+    expect(coverage(fixture)).toBe("2026-11-08T10:00:00.000Z");
+    const text = report(fixture);
+    expect(text.stdout).toContain(
+      "- Ledger coverage start: 2026-11-08T10:00:00.000Z",
+    );
+    expect(text.stdout).toContain("Unavailable before 2026-11-08 (first");
+  });
+
+  it("reports coverage none, and the whole-window line, without a directory", () => {
+    const fixture = setup();
+    expect(coverage(fixture)).toBeNull();
+    const text = report(fixture);
+    expect(text.status).toBe(0);
+    expect(text.stdout).toContain("- Ledger coverage start: none");
+    expect(text.stdout).toContain(
+      "Unavailable for the whole window (no Ledger records):",
+    );
+  });
+
+  it("does not read _unknown for the coverage start", () => {
+    const fixture = setup();
+    write(ledgerDirectory(fixture.home, "_unknown"), [
+      sampleRecord({ ts: "2026-11-01T00:00:00.000Z", project: "_unknown" }),
+    ]);
+    expect(coverage(fixture)).toBeNull();
+    write(ledgerDirectory(fixture.home), [
+      sampleRecord({ ts: "2026-11-09T10:00:00.000Z" }),
+    ]);
+    expect(coverage(fixture)).toBe("2026-11-09T10:00:00.000Z");
+  });
+
+  it("still prints the report when the Charter of the primary cannot be read", () => {
+    const fixture = setup();
+    write(ledgerDirectory(fixture.home), [sampleRecord()]);
+    writeFileSync(
+      join(fixture.primary, "panopticon.charter.yaml"),
+      "invalid: [\n",
+    );
+    expect(coverage(fixture)).toBeNull();
+    expect(report(fixture).stdout).toContain(
+      "Unavailable for the whole window",
+    );
   });
 });

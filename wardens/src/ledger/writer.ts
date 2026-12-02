@@ -1,6 +1,6 @@
 import * as nodeFs from "node:fs";
 import { constants } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import {
   ledgerRecordSchema,
   MAX_LINE_BYTES,
@@ -126,18 +126,24 @@ function checkDirectory(st: nodeFs.Stats, uid: number): void {
   }
 }
 
+/**
+ * The one place that names the Ledger location: `<home>/.local/state/panopticon/ledger/<project>`.
+ * The writer creates it and the report reads it through this function.
+ */
+export function ledgerProjectDirectory(home: string, project: string): string {
+  return join(home, ".local", "state", "panopticon", "ledger", project);
+}
+
 function ensureDirectories(
   fs: LedgerFs,
   home: string,
   project: string,
   uid: number,
 ): string {
-  const state = join(home, ".local", "state");
-  const parts = [
-    join(state, "panopticon"),
-    join(state, "panopticon", "ledger"),
-    join(state, "panopticon", "ledger", project),
-  ];
+  const projectDir = ledgerProjectDirectory(home, project);
+  const panopticon = dirname(dirname(projectDir));
+  const state = dirname(panopticon);
+  const parts = [panopticon, dirname(projectDir), projectDir];
   for (const [index, dir] of parts.entries()) {
     let st: nodeFs.Stats | undefined;
     try {
