@@ -1,0 +1,46 @@
+[
+  [
+    {
+      "sha": "a40ad045fb15529a75b3b8dd35419ef887da7a01",
+      "parents": [
+        {
+          "sha": "767efb128c44be75020e1c21f07709b0933649c0"
+        }
+      ],
+      "commit": {
+        "message": "synthetic: commit 1 of pull request 142\n\nSynthetic commit body.\n\nAgent: claude (synthetic-model)",
+        "committer": {
+          "date": "2026-11-17T22:02:59Z"
+        }
+      }
+    },
+    {
+      "sha": "5a3027e0ccbb380f05ed86a02c4bb3d5426ed33f",
+      "parents": [
+        {
+          "sha": "a40ad045fb15529a75b3b8dd35419ef887da7a01"
+        }
+      ],
+      "commit": {
+        "message": "synthetic: commit 2 of pull request 142\n\nSynthetic commit body.\n\nAgent: claude (synthetic-model)",
+        "committer": {
+          "date": "2026-11-17T22:09:01Z"
+        }
+      }
+    },
+    {
+      "sha": "58394802f3bbd6e936f73dcebc9824281db9cf8b",
+      "parents": [
+        {
+          "sha": "5a3027e0ccbb380f05ed86a02c4bb3d5426ed33f"
+        }
+      ],
+      "commit": {
+        "message": "synthetic: commit 3 of pull request 142\n\nSynthetic commit body.\n\nAgent: claude (synthetic-model)",
+        "committer": {
+          "date": "2026-11-17T22:09:38Z"
+        }
+      }
+    }
+  ]
+]

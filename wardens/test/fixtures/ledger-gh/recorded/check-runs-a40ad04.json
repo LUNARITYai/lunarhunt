@@ -1,0 +1,47 @@
+[
+  {
+    "total_count": 4,
+    "check_runs": [
+      {
+        "id": 134403143719,
+        "name": "check",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-17T22:03:22Z",
+        "app": {
+          "slug": "github-actions"
+        }
+      },
+      {
+        "id": 134403143685,
+        "name": "wardens-test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-17T22:03:22Z",
+        "app": {
+          "slug": "github-actions"
+        }
+      },
+      {
+        "id": 134403143577,
+        "name": "contract",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-17T22:03:22Z",
+        "app": {
+          "slug": "github-actions"
+        }
+      },
+      {
+        "id": 134403143037,
+        "name": "charter-drift",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-11-17T22:03:21Z",
+        "app": {
+          "slug": "github-actions"
+        }
+      }
+    ]
+  }
+]
