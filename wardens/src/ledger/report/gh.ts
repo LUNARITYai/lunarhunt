@@ -57,7 +57,7 @@ type CallLabel = `call ${0 | 1 | 2 | 3 | 4} (${string})`;
 
 function failed(call: CallLabel, status: number | null): ReportError {
   return new ReportError(
-    `${call}: ${status === null ? "gh did not finish (timeout or not started)" : `gh exit code ${status}`}`,
+    `${call}: ${status === null ? "gh did not finish" : `gh exit code ${status}`}`,
   );
 }
 
@@ -101,8 +101,17 @@ function slurp<T>(
 const timestamp = z
   .string()
   .regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$/)
-  .transform((value) => Date.parse(value))
-  .refine((ms) => !Number.isNaN(ms));
+  .refine(
+    // Round trip: `Date.parse` rolls `02-31` over to March and reads `24:00:00` as the next day.
+    (value) => {
+      const ms = Date.parse(value);
+      return (
+        !Number.isNaN(ms) &&
+        new Date(ms).toISOString().replace(".000Z", "Z") === value
+      );
+    },
+  )
+  .transform((value) => Date.parse(value));
 const sha = z.string().refine(validSha);
 const number = z.number().refine(validNumber);
 

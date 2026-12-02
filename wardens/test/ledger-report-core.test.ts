@@ -233,7 +233,7 @@ describe("gh version (call 0)", () => {
   it("names call 0 and the exit code when gh does not run, with no API call", () => {
     for (const [status, text] of [
       [127, "gh exit code 127"],
-      [null, "gh did not finish (timeout or not started)"],
+      [null, "gh did not finish"],
     ] as const) {
       const { fake, result } = run(DAY, emptyWorld(), {
         override: (argv) =>
@@ -361,6 +361,85 @@ describe("input validation, before any gh call", () => {
     expect(json({ since: "2026-11-03" }, emptyWorld()).window.until).toBe(
       "2026-11-20",
     );
+  });
+
+  it("rejects calendar-invalid timestamps that roll over, in calls 1, 3 and 4, and accepts a leap day", () => {
+    const bad = [
+      "2026-02-31T00:00:00Z",
+      "2026-11-31T00:00:00Z",
+      "2026-11-10T24:00:00Z",
+      "2026-11-10T23:60:00Z",
+      "2026-11-10T23:59:60Z",
+      "2027-02-29T00:00:00Z",
+      "2026-00-10T00:00:00Z",
+      "2026-11-00T00:00:00Z",
+    ];
+    const S = sha(0xa1);
+    const worlds = (stamp: string): [string, World][] => {
+      const call1 = emptyWorld();
+      addPull(
+        call1,
+        {
+          number: 7,
+          ref: "feat/7-x",
+          created: CREATED,
+          merged: stamp,
+          head: S,
+        },
+        {},
+      );
+      const call3 = oneAgentPull(
+        { runs: [runItem({ id: 1, sha: S, created: stamp })] },
+        S,
+      );
+      const call4 = oneAgentPull(
+        {
+          runs: [runItem({ id: 1, sha: S, created: "2026-11-10T09:05:00Z" })],
+          checks: {
+            [S]: [
+              checkItem({
+                id: 1,
+                name: "check",
+                conclusion: "success",
+                started: stamp,
+              }),
+            ],
+          },
+        },
+        S,
+      );
+      return [
+        ["call 1 (pulls)", call1],
+        ["call 3 (runs)", call3],
+        ["call 4 (check-runs)", call4],
+      ];
+    };
+    for (const stamp of bad) {
+      for (const [call, world] of worlds(stamp)) {
+        // Call 1 needs a window that would hold a valid stamp; the value must fail before that.
+        const { result } = run(
+          { since: "2026-01-01", until: "2026-12-31" },
+          world,
+        );
+        expect(result.exitCode, `${call} ${stamp}`).toBe(2);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain(`${call}: response did not parse`);
+      }
+    }
+    const leap = emptyWorld();
+    addPull(
+      leap,
+      {
+        number: 7,
+        ref: "feat/7-x",
+        created: "2028-02-29T00:00:00Z",
+        merged: "2028-02-29T10:00:00Z",
+        head: S,
+      },
+      {},
+    );
+    const report = json({ since: "2028-02-29", until: "2028-02-29" }, leap);
+    expect(report.metrics.m1.count).toBe(1);
   });
 
   it("validates numbers, SHAs and timestamps in responses; a bad value is a parse error, not an argv", () => {
@@ -1126,7 +1205,7 @@ describe("gh failures: no partial report, no gh stderr", () => {
       expect(timeout.exitCode).toBe(2);
       expect(timeout.stdout).toBe("");
       expect(timeout.stderr).toBe(
-        `wardens ledger report: call ${n} (${name}): gh did not finish (timeout or not started)\n`,
+        `wardens ledger report: call ${n} (${name}): gh did not finish\n`,
       );
       for (const body of [
         "not json {",
@@ -1224,7 +1303,23 @@ describe("untrusted text (C-20)", () => {
           runItem({ id: 1, sha: sha(0xb1), created: "2026-11-10T09:05:00Z" }),
         ],
         checks: {
-          [sha(0xb1)]: greenChecks(10, "2026-11-10T09:06:00Z"),
+          [sha(0xb1)]: [
+            ...greenChecks(10, "2026-11-10T09:06:00Z"),
+            // A non-required name and a foreign app slug, both hostile text.
+            checkItem({
+              id: 90,
+              name: INJECTION,
+              conclusion: "failure",
+              started: "2026-11-10T09:07:00Z",
+            }),
+            checkItem({
+              id: 91,
+              name: "check",
+              conclusion: "failure",
+              started: "2026-11-10T09:08:00Z",
+              slug: INJECTION,
+            }),
+          ],
         },
       },
     );
@@ -1630,7 +1725,7 @@ describe("the CLI", () => {
     expect(res.status).toBe(2);
     expect(res.stdout).toBe("");
     expect(res.stderr).toBe(
-      "wardens ledger report: call 0 (version): gh did not finish (timeout or not started)\n",
+      "wardens ledger report: call 0 (version): gh did not finish\n",
     );
   });
 });

@@ -5,6 +5,7 @@ import {
   type GithubMetrics,
   type M1Result,
   type M2Result,
+  REQUIRED_CHECKS,
   rateMeetsThreshold,
 } from "./metrics.ts";
 
@@ -20,6 +21,8 @@ import {
  */
 
 const basis = z.enum(["github", "ledger", "github+ledger"]);
+/** Only the fixed names are printable: a check run name from GitHub never reaches the output. */
+const requiredCheck = z.enum(REQUIRED_CHECKS);
 const metricBase = { basis: z.literal("github"), available: z.literal(true) };
 
 const m1Schema = z.strictObject({
@@ -44,7 +47,7 @@ const m2Schema = z.strictObject({
     z.strictObject({
       number: z.number().int().min(1),
       first_sha: z.string().regex(/^[0-9a-f]{40}$/),
-      applicable: z.array(z.string()),
+      applicable: z.array(requiredCheck),
       green: z.boolean(),
     }),
   ),
@@ -64,7 +67,7 @@ const b1Schema = z.strictObject({
       number: z.number().int().min(1),
       checks: z.array(
         z.strictObject({
-          name: z.string(),
+          name: requiredCheck,
           state: z.enum(["missing", "not_completed", "not_success"]),
         }),
       ),
