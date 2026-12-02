@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { z } from "zod";
-import { validNumber, validRepo, validSha } from "./input.ts";
+import { TRAILER_PATTERN } from "../../trailer.ts";
+import { dayStartMs, validNumber, validRepo, validSha } from "./input.ts";
 
 /**
  * The `gh` runner and the GitHub calls of the report (spec "`gh` calls"). Every response is parsed
@@ -53,7 +54,7 @@ export function ghRunner(spawn: SpawnFn = spawnSync as SpawnFn): GhRunner {
 /** A failure that stops the report with exit 2. `message` is safe to print: no `gh` stderr, no response text. */
 export class ReportError extends Error {}
 
-type CallLabel = `call ${0 | 1 | 2 | 3 | 4} (${string})`;
+type CallLabel = `call ${0 | 1 | 2 | 3 | 4 | 5 | 6} (${string})`;
 
 function failed(call: CallLabel, status: number | null): ReportError {
   return new ReportError(
@@ -119,6 +120,7 @@ const pullSchema = z.object({
   number,
   created_at: timestamp,
   merged_at: timestamp.nullable(),
+  merge_commit_sha: sha.nullish(),
   // `ref` is checked later against the `branch` field rule; a failing ref makes the first SHA `unknown`.
   head: z.object({ sha, ref: z.string() }),
 });
@@ -128,18 +130,21 @@ export type Pull = {
   createdAt: number;
   /** Epoch ms; only merged pull requests are kept. */
   mergedAt: number;
+  /** The squash commit on `main` (B3 compares call 6 against it), or null. */
+  mergeCommitSha: string | null;
   headSha: string;
   headRef: string;
 };
 
-/** Agent trailer, the same pattern as `agent-trailer` (`wardens/src/trailer.ts`). Only the tool group is used. */
-const TRAILER = /^Agent: (claude|cursor) \(.+\)$/;
-
-/** The sorted distinct trailer tools of a commit message. The message itself is not kept. */
+/**
+ * The sorted distinct trailer tools of a commit message, matched with the `agent-trailer` Warden's
+ * own pattern (`TRAILER_PATTERN`, `wardens/src/trailer.ts`). Only the tool group is used. The
+ * message itself is not kept.
+ */
 export function trailerTools(message: string): ("claude" | "cursor")[] {
   const tools = new Set<"claude" | "cursor">();
   for (const line of message.split("\n")) {
-    const tool = TRAILER.exec(line.replace(/\r$/, ""))?.[1];
+    const tool = TRAILER_PATTERN.exec(line.replace(/\r$/, ""))?.[1];
     if (tool === "claude" || tool === "cursor") {
       tools.add(tool);
     }
@@ -148,8 +153,16 @@ export function trailerTools(message: string): ("claude" | "cursor")[] {
 }
 
 const commitSchema = z
-  .object({ commit: z.object({ message: z.string() }) })
-  .transform((raw) => ({ tools: trailerTools(raw.commit.message) }));
+  .object({
+    sha,
+    parents: z.array(z.unknown()),
+    commit: z.object({ message: z.string() }),
+  })
+  .transform((raw) => ({
+    sha: raw.sha,
+    parents: raw.parents.length,
+    tools: trailerTools(raw.commit.message),
+  }));
 
 export type PrCommit = z.infer<typeof commitSchema>;
 
@@ -198,13 +211,11 @@ function guardRepo(repo: string): void {
   }
 }
 
-/** Call 1. Merged pull requests with `merged_at` in the window, newest first as GitHub sends them. */
-export function fetchMergedPulls(
-  gh: GhRunner,
-  repo: string,
-  fromMs: number,
-  toMs: number,
-): Pull[] {
+/**
+ * Call 1. Every merged pull request of the repository, newest first as GitHub sends them. The
+ * window is applied by `pullsInWindow`: B3 compares call 6 against the merge commits of all of them.
+ */
+export function fetchMergedPulls(gh: GhRunner, repo: string): Pull[] {
   guardRepo(repo);
   const pages = slurp(
     gh,
@@ -218,17 +229,29 @@ export function fetchMergedPulls(
     z.array(z.array(pullSchema)),
   );
   return pages.flat().flatMap((raw) =>
-    raw.merged_at !== null && raw.merged_at >= fromMs && raw.merged_at <= toMs
-      ? [
+    raw.merged_at === null
+      ? []
+      : [
           {
             number: raw.number,
             createdAt: raw.created_at,
             mergedAt: raw.merged_at,
+            mergeCommitSha: raw.merge_commit_sha ?? null,
             headSha: raw.head.sha,
             headRef: raw.head.ref,
           },
-        ]
-      : [],
+        ],
+  );
+}
+
+/** The pull requests with `merged_at` in the inclusive window. */
+export function pullsInWindow(
+  pulls: Pull[],
+  fromMs: number,
+  toMs: number,
+): Pull[] {
+  return pulls.filter(
+    (pull) => pull.mergedAt >= fromMs && pull.mergedAt <= toMs,
   );
 }
 
@@ -299,4 +322,79 @@ export function fetchCheckRuns(
     ],
     z.array(z.object({ check_runs: z.array(checkRunSchema) })),
   ).flatMap((page) => page.check_runs);
+}
+
+export type ReviewRole = "reviewer" | "sentinel";
+export type ReviewHeader = { role: ReviewRole; round: number };
+
+/**
+ * The review-round header (github-writing skill, ADR-0016 D9): the first line of a comment only.
+ * Nothing after the match is kept, so no comment text can reach a metric.
+ */
+const REVIEW_HEADER =
+  /^\*\*(Reviewer|Sentinel) round ([1-9][0-9]?): [0-9]+ blocking, [0-9]+ non-blocking\*\* at [0-9a-f]{7,40}/;
+
+/** A comment is reduced to its header, or to null; the body is not kept. */
+const commentSchema = z
+  .object({ body: z.string().nullish() })
+  .transform((raw): ReviewHeader | null => {
+    const first = (raw.body ?? "").split("\n", 1)[0] ?? "";
+    const match = REVIEW_HEADER.exec(first.replace(/\r$/, ""));
+    return match === null
+      ? null
+      : {
+          role: match[1] === "Reviewer" ? "reviewer" : "sentinel",
+          round: Number(match[2]),
+        };
+  });
+
+/** Call 5. The review-round headers among the comments of a pull request, in the order sent. */
+export function fetchReviewHeaders(
+  gh: GhRunner,
+  repo: string,
+  pull: number,
+): ReviewHeader[] {
+  guardRepo(repo);
+  if (!validNumber(pull)) {
+    throw new Error("unvalidated pull request number");
+  }
+  return slurp(
+    gh,
+    "call 5 (comments)",
+    [
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${repo}/issues/${pull}/comments?per_page=100`,
+    ],
+    z.array(z.array(commentSchema)),
+  )
+    .flat()
+    .filter((header) => header !== null);
+}
+
+/** Call 6. The SHAs of the commits on `main` between the two validated UTC days, as GitHub lists them. */
+export function fetchMainCommits(
+  gh: GhRunner,
+  repo: string,
+  since: string,
+  until: string,
+): string[] {
+  guardRepo(repo);
+  if (dayStartMs(since) === null || dayStartMs(until) === null) {
+    throw new Error("unvalidated date");
+  }
+  return slurp(
+    gh,
+    "call 6 (main-commits)",
+    [
+      "api",
+      "--paginate",
+      "--slurp",
+      `repos/${repo}/commits?sha=main&since=${since}T00:00:00Z&until=${until}T23:59:59Z&per_page=100`,
+    ],
+    z.array(z.array(z.object({ sha }))),
+  )
+    .flat()
+    .map((commit) => commit.sha);
 }

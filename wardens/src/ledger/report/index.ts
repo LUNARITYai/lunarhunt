@@ -1,3 +1,4 @@
+import { ledgerCoverageStart } from "./coverage.ts";
 import {
   checkGhVersion,
   fetchMergedPulls,
@@ -11,6 +12,7 @@ import {
   type Report,
   renderMarkdown,
   reportSchema,
+  unavailableBlock,
 } from "./render.ts";
 
 /** `wardens ledger report` (spec "Report"). Exit 0 whenever a report is printed; exit 2 otherwise, with nothing on stdout. */
@@ -22,6 +24,11 @@ export type ReportDeps = {
   now: () => Date;
   /** The issue-repository sidecar value of the primary checkout (`readRepo`), or null. */
   sidecar: string | null;
+  /**
+   * The `<project>` Ledger directory (`~/.local/state/panopticon/ledger/<project>`), or absent when
+   * the caller has none. `cli.ts` does not pass it yet, so a real run reports no Ledger coverage.
+   */
+  ledgerDir?: string | null;
 };
 
 const PREFIX = "wardens ledger report: ";
@@ -41,14 +48,10 @@ export function runLedgerReport(
   const { input } = parsed;
   try {
     checkGhVersion(deps.gh);
-    const pulls = fetchMergedPulls(
-      deps.gh,
-      input.repo,
-      input.fromMs,
-      input.toMs,
-    );
-    // Task 6b adds calls 5 and 6 here; Task 7 adds the Ledger read.
-    const metrics = collectGithubMetrics(deps.gh, input.repo, pulls);
+    const merged = fetchMergedPulls(deps.gh, input.repo);
+    // Task 7 adds the Ledger metrics; 6b reads only the coverage start from the Ledger.
+    const metrics = collectGithubMetrics(deps.gh, input.repo, merged, input);
+    const coverageStart = ledgerCoverageStart(deps.ledgerDir ?? null);
     const report: Report = reportSchema.parse({
       v: 1,
       window: {
@@ -56,8 +59,17 @@ export function runLedgerReport(
         until: input.until,
         backfill: input.backfill,
       },
-      sources: { repo: input.repo, repo_from: input.repoFrom },
+      sources: {
+        repo: input.repo,
+        repo_from: input.repoFrom,
+        ledger_coverage_start: coverageStart,
+      },
       metrics,
+      unavailable: unavailableBlock(
+        coverageStart,
+        input.fromMs,
+        input.backfill,
+      ),
       criteria: githubCriteria(metrics),
     });
     const stdout = input.json

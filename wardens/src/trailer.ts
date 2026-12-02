@@ -3,7 +3,8 @@ import { gitToplevel } from "./git.ts";
 import { appendVerdict, type LogLine } from "./log.ts";
 import { engineMessage, wardenMessage } from "./messages.ts";
 
-const TRAILER = /^Agent: (claude|cursor) \(.+\)$/;
+/** The `Agent:` trailer line; the Ledger report (`ledger/report/gh.ts`) imports this one pattern. */
+export const TRAILER_PATTERN = /^Agent: (claude|cursor) \(.+\)$/;
 
 export type TrailerResult = { exitCode: 0 | 2; stderr: string };
 
@@ -56,7 +57,7 @@ export function runAgentTrailer(
       throw new Error("no message file");
     }
     const ok = trailerLines(file, cwd).some((line) => {
-      const match = TRAILER.exec(line);
+      const match = TRAILER_PATTERN.exec(line);
       return match !== null && match[1] === agent;
     });
     if (!ok) {
