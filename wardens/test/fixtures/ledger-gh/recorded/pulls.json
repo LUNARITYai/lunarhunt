@@ -1,0 +1,28 @@
+[
+  [
+    {
+      "number": 142,
+      "title": "Synthetic title of pull request 142",
+      "body": "Synthetic body of pull request 142",
+      "created_at": "2026-11-17T22:03:14Z",
+      "merged_at": "2026-11-17T22:46:41Z",
+      "merge_commit_sha": "4dd19d735631711563c8a0881612754c5a4a55f0",
+      "head": {
+        "sha": "58394802f3bbd6e936f73dcebc9824281db9cf8b",
+        "ref": "feat/139-ledger-entry-cap"
+      }
+    },
+    {
+      "number": 141,
+      "title": "Synthetic title of pull request 141",
+      "body": "Synthetic body of pull request 141",
+      "created_at": "2026-11-17T22:01:27Z",
+      "merged_at": "2026-11-17T22:39:29Z",
+      "merge_commit_sha": "98194465b6d3f05d58eef41d106677500985fc68",
+      "head": {
+        "sha": "adf38620ca6f9a704cb503a89fd155e75d2f0750",
+        "ref": "feat/140-ledger-field-names"
+      }
+    }
+  ]
+]

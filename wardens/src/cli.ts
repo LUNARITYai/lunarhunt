@@ -5,7 +5,10 @@ import { type RunResult, runCheck, runHook } from "./engine.ts";
 import { resolveRole } from "./engines.ts";
 import { gitToplevel } from "./git.ts";
 import { trustedHome } from "./home.ts";
+import { ghRunner } from "./ledger/report/gh.ts";
+import { runLedgerReport } from "./ledger/report/index.ts";
 import { engineMessage } from "./messages.ts";
+import { readRepo } from "./sync/anchor.ts";
 import { runSync } from "./sync/index.ts";
 import { runAgentTrailer } from "./trailer.ts";
 import { bundlePrimary } from "./trusted.ts";
@@ -199,6 +202,42 @@ async function main(): Promise<void> {
       process.stdout.write(result.stdout);
       process.exitCode = result.exitCode;
     });
+
+  program
+    .command("ledger")
+    .description("Ledger tools")
+    .command("report")
+    .description("phase-1 criteria report")
+    .option("--since <date>", "first UTC day, YYYY-MM-DD")
+    .option("--until <date>", "last UTC day, YYYY-MM-DD (default: now)")
+    .option("--backfill", "compute from 2026-11-03")
+    .option("--json", "print JSON instead of Markdown")
+    .option("--repo <owner/repo>", "repository (default: recorded by sync)")
+    .action(
+      (opts: {
+        since?: string;
+        until?: string;
+        backfill?: boolean;
+        json?: boolean;
+        repo?: string;
+      }) => {
+        const home = trustedHome(process.env);
+        const primary = bundlePrimary(import.meta.url, home);
+        const result = runLedgerReport(opts, {
+          gh: ghRunner(),
+          now: () => new Date(),
+          sidecar:
+            home !== null && primary !== null ? readRepo(home, primary) : null,
+        });
+        if (result.stdout.length > 0) {
+          process.stdout.write(result.stdout);
+        }
+        if (result.stderr.length > 0) {
+          process.stderr.write(result.stderr);
+        }
+        process.exitCode = result.exitCode;
+      },
+    );
 
   program
     .command("hook")
