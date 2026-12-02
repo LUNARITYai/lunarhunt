@@ -6,7 +6,7 @@
 | Document type | Research: input for a possible ADR (not a decision) |
 | Date | 2026-12-03 |
 | Author | Researcher (AI subagent) for Krzysztof Oszczapiński |
-| Status | Draft; not reviewed. No decision is recorded here. |
+| Status | Draft; independent Reviewer round 1 approved, non-blocking findings applied. No decision is recorded here. |
 
 > **How to read this document.** Each claim about pstack cites its source in brackets, e.g. [S2]. The source list is at the end. pstack behaviour is taken from the files of the Claude Code build of pstack, read at one pinned commit of `cursor/plugins` (`2c2c4f1991c216e7e861971c072ce52c1fb5a8e0`, committed 2026-12-02, plugin version 0.15.50 [S8]). The copy installed for this user could not be read (see section 1), so the installed version may differ. Anything not confirmed in a source is marked **(unverified)**. Claims about our process cite the file that owns them. Model names (Opus 5.5, Fable 5.2, Gemini 4 Neon) are quoted from pstack, not checked.
 
@@ -16,15 +16,15 @@
 
 pstack is a Cursor plugin by Lauren Tan (GitHub `poteto`) with a generated Claude Code build [S1, S7]. Its entry point is **poteto mode**, a router skill that matches a task to one of 22 playbooks, applies 24 short engineering principles, delegates code to subagents, and (in its autonomy playbooks) opens, verifies and merges PRs without asking [S1, S2, S11, S12]. The author's stance is explicit: "if you want to go fast, go deep first", fewer lines of higher quality code, and "i don't believe in planning. the best spec is code" [S1].
 
-**The package as a whole does not fit PANOPTICON.** Its autonomy, delegation and merge rules assume a repo with no Charter: agents choose models (C-26), never ask a human (C-31), merge their own PRs (C-25, ADR-0008), force-push (command-guard denies it), add no review round above "the bar in your kickoff" [S3] (ADR-0016 D6), and fan out as wide as the work allows (ADR-0016 D4 and the 2-subagent cap). Several of its pieces also cannot run under ring 0: they read their own files from the plugin directory, which is outside the worktree and not on the Charter's `paths.external` allowlist.
+**The package as a whole does not fit PANOPTICON.** Its autonomy, delegation and merge rules assume a repo with no Charter: agents choose models (C-26), never ask a human (C-31), merge their own PRs (C-25, ADR-0008), force-push (command-guard denies it), add no review round above "the bar in your kickoff" [S3] (ADR-0016 D6), and fan out as wide as the work allows (ADR-0016 D4 and the 2-subagent cap). Several of its pieces would also fail under Ring 0: they read their own files from the plugin directory, which is outside the worktree and not on the Charter's `paths.external` allowlist. The engine's path-escape rule blocked such a read in this run; a `poteto-agent` call itself was not tested.
 
 **Much of its thinking does fit**, because it overlaps what we already enforce: failing repro before the fix (C-15), "encode lessons in structure" (C-01), "separate before serializing shared state" (ADR-0016 D3 `serialize_on`), a fresh subagent per task and a different agent verifying than wrote (ADR-0016 D6), "blocking means a failing run" (D9).
 
 **Ranked recommendation** (highest value and lowest conflict first; none is a decision):
 
 1. **Reject the package as packaged.** Do not make `pstack:poteto-mode`, `pstack:poteto-agent` or `pstack:setup-pstack` part of the process. Nothing in the repository references pstack today (section 1).
-2. **Reject `setup-pstack` and the `poteto-agent` wrapper outright.** The first writes an always-loaded user rule that sets models per role, against C-26 and ADR-0009. The second pins an Opus xhigh model and re-reads a skill file from a path Ring 0 blocks for subagents.
-3. **Adapt a few principles as reference ideas** into the places humans already control (per-package `AGENTS.md`, brief templates): laziness protocol, prove it works, fix root causes, sequence verifiable units, test behaviour, guard the context window. Most restate rules we have.
+2. **Reject `setup-pstack` and the `poteto-agent` wrapper outright.** The first writes an always-loaded user rule that sets models per role, against C-26 and ADR-0009. The second pins an Opus xhigh model and re-reads a skill file from a path that Ring 0's path-escape rule would block for subagents.
+3. **Adapt a few principles as reference ideas** into the places humans already control (per-package `AGENTS.md`, brief templates): laziness protocol, prove it works, fix root causes, sequence verifiable units, build the lever. Most restate rules we have.
 4. **Adapt the Bug fix and Feature playbook ideas** into OVERSEER's brief template: the failing repro lands as its own commit before the fix; the four-item "throughput checkpoint" before fan-out; a fresh subagent for each retry.
 5. **Adapt `interrogate`'s one rule** ("a finding survives only when a run proves it") as a Reviewer brief line that sits next to ADR-0016 D9's definition of blocking. Keep Sentinel's design-level checklist outside it.
 6. **Adapt `pause-safely` / `session-pickup`** only as comparison input for `docs/operations/context-handoff.md`.
@@ -43,11 +43,11 @@ pstack is a Cursor plugin by Lauren Tan (GitHub `poteto`) with a generated Claud
 **How it was checked, and what it does and does not show:**
 
 - The session's available agent types list `pstack:comment-sicko` and `pstack:poteto-agent`. The skill list shows `pstack:setup-pstack` only. This is an observation of the session, not of the plugin files.
-- The absence of the other skills is consistent with the source. Skills with `disable-model-invocation: true` are removed from Claude's context entirely [S22], and `poteto-mode`, `swarm`, `interrogate`, `no-comments`, `tdd` and `show-me-your-work` carry that flag [S2, S15, S16, S17, S18, S19]. `setup-pstack` does not [S6]. So the list does not prove the other skills are missing; it matches them being installed but hidden **(unverified)**.
+- The absence of the other skills is consistent with the source. Skills with `disable-model-invocation: true` do not have their description in Claude's context; the full skill loads only when invoked [S22], and `poteto-mode`, `swarm`, `interrogate`, `no-comments`, `tdd` and `show-me-your-work` carry that flag [S2, S15, S16, S17, S18, S19]. `setup-pstack` does not [S6]. So the list does not prove the other skills are missing; it matches them being installed but hidden **(unverified)**.
 - The names match the official plugin: agents `poteto-agent` and `comment-sicko`, skill `setup-pstack`, plugin name `pstack`, prefix `pstack:` [S4, S5, S6, S7, S8]. Community ports exist under the same plugin name (e.g. `michael-denyer/pstack-claude`, `PickleBoxer/pstack`) and one search summary says the Claude Code ports add routing hooks [S25]. Which build is installed, and its version, is **(unverified)**.
 - Reading `~/.claude/plugins/installed_plugins.json` with the Read tool was refused by the Wardens engine (`Blocked by Warden engine: path escapes the worktree`). Per the task rules this was not worked around. The Charter's `paths.external` allowlist covers only the project memory directory and the session scratchpad (`panopticon.charter.yaml`, `paths.external`), so `~/.claude/plugins/**` and `~/.claude/rules/**` are not readable by agents in task worktrees.
 - A text search of the worktree for `pstack`, `poteto` and `enabledPlugins` in `.claude/settings.json`, `AGENTS.md`, `panopticon.charter.yaml` and `docs/` found nothing. The project settings therefore do not enable or mention the plugin. The plugin is enabled at user level or in a settings file the worktree does not contain (for example the primary checkout's local settings), **(unverified which)**.
-- The plugin ships no hooks and no settings changes in the Claude Code tree at the pinned commit. The file list has no `hooks/` directory and no `rules/` directory; `.claude-plugin/plugin.json` carries only name, version, author and keywords [S8] (checked in the git tree of the commit). So installing it by itself changes no repository file and runs nothing at session start in the official build.
+- The plugin ships no hooks and no settings changes in the Claude Code tree at the pinned commit. The file list has no `hooks/` directory and no `rules/` directory; `.claude-plugin/plugin.json` has no `hooks` field [S8] (checked in the git tree of the commit). So installing it by itself changes no repository file and runs nothing at session start in the official build.
 - Whether `~/.claude/rules/pstack-models.md` exists on this machine, i.e. whether `/pstack:setup-pstack` was ever run: **not checked** (unreadable path).
 
 **Interaction with 0002.** The same situation as note 0002 applies: plugin-level skills are not managed by the per-skill override setting. The skills docs say `skillOverrides` does not affect plugin skills, which are managed through `/plugin` [S22]. Whether a disable made in the primary checkout holds in a session started in a task worktree is still unchecked (0002, Summary update).
@@ -56,7 +56,7 @@ pstack is a Cursor plugin by Lauren Tan (GitHub `poteto`) with a generated Claud
 
 ## 2. What pstack contains
 
-pstack source lives in `cursor/plugins` under `pstack/`; Claude Code installs a generated copy from `harness/pstack/claude-code/`, which is what was read [S1]. It has about 60 skill directories (counted from the git tree: 24 principles plus the others), 2 agents, 22 playbooks, one bundled script set, and one adapter document that maps Cursor names to Claude Code names [S7]. No file in the Claude Code tree is a hook, a `settings.json`, or a `CLAUDE.md`.
+pstack source lives in `cursor/plugins` under `pstack/`; Claude Code installs a generated copy from `harness/pstack/claude-code/`, which is what was read [S1]. It has about 60 skill directories (counted from the git tree: 24 principles plus the others), 2 agents, 22 playbooks, three bundled script directories (`poteto-mode/scripts`, `show-me-your-work/scripts`, `statechart/scripts`), and one adapter document that maps Cursor names to Claude Code names [S7]. No file in the Claude Code tree is a hook, a `settings.json`, or a `CLAUDE.md`.
 
 ### 2.1 `poteto-mode` (skill, user-invoked) [S2]
 
@@ -157,8 +157,8 @@ Verdict labels: **adopt** (use as is), **adapt** (take the idea or part, in our 
 
 ### 4.1 `poteto-mode` router skill: reject as packaged; adapt ideas
 
-- **Clashes:** model selection per call against C-26 and ADR-0009; "never block on the human" and "just do it" against C-31 and C-20 (it would act on MCP and external systems without asking); the Autonomy "Always pause" list names force-push only to *shared* branches while command-guard denies all force pushes; the playbooks end in merges (C-25).
-- **Practical block:** the skill, the adapter and `worker.md` are read from the plugin directory, which Ring 0 refuses to subagents and to this agent [S2, S3, S7]. A `poteto-agent` told to read them would stop, as its own body says [S4]. This makes the packaged flow fail closed in subagent worktrees. Allowlisting the plugin path in the Charter is a Charter change (C-23) and would widen what agents can read; it is not recommended by this note.
+- **Clashes:** model selection per call against C-26 and ADR-0009; "never block on the human" and "just do it" against C-31 (it would act on MCP and external systems without asking); the Autonomy "Always pause" list names force-push only to *shared* branches while command-guard denies all force pushes; the playbooks end in merges (C-25).
+- **Practical block:** the skill, the adapter and `worker.md` are read from the plugin directory, which Ring 0 refused to this agent [S2, S3, S7]. A `poteto-agent` told to read them would stop, as its own body says [S4]. So the packaged flow would fail closed in subagent worktrees (not tested with a real `poteto-agent` call). Allowlisting the plugin path in the Charter is a Charter change (C-23) and would widen what agents can read; it is not recommended by this note.
 - **Worth keeping:**
   - "Restate the goal and the smallest change" at the start of a task and in each brief: fits C-11 and the OVERSEER brief.
   - "Match the model to the job" and "no role above xhigh": the idea of choosing effort per task exists in C-26 as Charter role + one escalation. No change needed.
@@ -188,6 +188,8 @@ Principles are one-paragraph rules; they write nothing. They overlap or fit as f
 | Encode Lessons in Structure | C-01 (deterministic before probabilistic); already ours |
 | Boundary Discipline, Type System Discipline, Model the Domain, Make Operations Idempotent | stack-level guidance; could inform `apps/*/AGENTS.md` (ask paths); Nightwatch retries make idempotence relevant **(unverified, not checked against `apps/worker`)** |
 | Never Block on the Human | **reject**: C-31, decision queue |
+| Minimize Reader Load | overlaps `github-writing` and 0002's `writing-for-agents`; no new action |
+| Foundational Thinking | general guidance; no new action **(unverified relevance)** |
 | Build the Lever | adapt: reviewers re-run the artifact (ADR-0016 D9 "reviewer harnesses stay in the repo as tests") |
 | Experience First, Exhaust the Design Space, Redesign from First Principles, Outcome-Oriented Execution, Migrate Callers Then Delete Legacy APIs, Explain the Number | product or migration guidance; no current need **(unverified relevance)** |
 
@@ -230,7 +232,7 @@ Principles are one-paragraph rules; they write nothing. They overlap or fit as f
 | Autopilot-stack | **defer** | Closest to our human-merge model, but still a Cursor cloud-agent design. Read it again when autonomy phase 2 or 3 is on the table (ADR-0008). |
 | Session pickup, Pause safely | **adapt (compare)** | Compare with `docs/operations/context-handoff.md`; commit a WIP checkpoint and a resume note [S20]. |
 | Worktree cleanup | **reject** | `wardens worktree prune` is ours (planned) and ADR-0012 owns lifecycle. |
-| Multi-phase plan, Prototype | **adapt** | Prototype overlaps 0002 section 2.11 (spike branches); multi-phase overlaps spec Tasks and stacked PRs. No new action. |
+| Multi-phase plan, Prototype | **no action** | Prototype overlaps 0002 section 2.11 (spike branches); multi-phase overlaps spec Tasks and stacked PRs. No new action. |
 | Investigation | **reject (duplicate)** | Covered by `research` (0002) and the `debugger` role. |
 | Perf, Hillclimb, Runtime/Trace forensics, Visual parity, Eval, Authoring a skill | **defer** | No current need (no perf metric, no UI parity task, skills are human-edited). Not read in full. |
 
@@ -243,12 +245,12 @@ Principles are one-paragraph rules; they write nothing. They overlap or fit as f
 | `tdd` (pstack) | **reject (duplicate)** | 0002 already evaluates `tdd`. Same idea, skips when no cheap test path exists; ours is C-15, which has no such exception. |
 | `no-comments` | **adapt** | See 4.5. |
 | `show-me-your-work` | **reject** | The Ledger (ADR-0010) is the run log. A local TSV is a second one. Its "reviewed by another vendor's model" step conflicts with C-26. |
-| `recall` | **reject** | Reads past chat transcripts under `~/.claude/projects/<slug>/` [S7]: personal data and untrusted content risk (C-19, C-20); the project memory is already on the allowlist. |
+| `recall` | **reject** | Rebuilds context from past chat history [S1] (leaf file not read; the reviewer saw it read agent transcripts under `~/.cursor/projects/<slug>/`, which map to `~/.claude/projects/` in Claude Code): personal data and untrusted content risk (C-19, C-20); the project memory is already on the allowlist. |
 | `how`, `why`, `architect`, `blast-radius`, `teach`, `in-your-own-words` | **adapt (as reference)** | Thinking aids; `why` (history from commits and PRs) is useful for a spec-writer. None writes files. Overlap with 0002 `codebase-design` and `grilling`. |
 | `unslop`, `technical-writing`, `bro` | **reject (duplicates)** | `github-writing` and C-08 cover repo text. Unverified that the AI-tell checklist adds anything. |
 | `correct`, `reflect` | **adapt later** | Same class as 0002 `retro`; useful once The Ledger has reports (ADR-0010). Outputs must be proposals in issues (Covenant files are ask or human-only). |
 | `create-*/maintain-*-verification-skill`, formal verification, `statechart` | **defer** | Generate project skills under `.claude/skills/` (human-only). Value for LunarHunt unclear. Not read. |
-| `poteto-help`, `ketchup(-video)`, `sharpen`, `reframe`, `automate-me`, `make-bot-ui`, `typescript-best-practices`, `benchmark-checklist` | **reject / defer** | No fit or no need. `make-bot-ui` is tied to a Grok Bot. Not read in full. |
+| `poteto-help`, `figure-it-out`, `ketchup(-video)`, `sharpen`, `reframe`, `automate-me`, `make-bot-ui`, `typescript-best-practices`, `benchmark-checklist` | **reject / defer** | No fit or no need. `make-bot-ui` is tied to a Grok Bot. Not read in full. |
 
 ### 4.9 Overlap with note 0002
 
