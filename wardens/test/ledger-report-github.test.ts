@@ -84,7 +84,12 @@ function run(
     sidecar: null,
     ...(options.ledgerDir === undefined
       ? {}
-      : { ledgerDir: options.ledgerDir }),
+      : {
+          ledger:
+            options.ledgerDir === null
+              ? null
+              : { dir: options.ledgerDir, project: "lunarhunt" },
+        }),
   };
   return { result: runLedgerReport({ repo: REPO, ...args }, deps), fake };
 }
@@ -498,6 +503,38 @@ describe("M5: review rounds per PR", () => {
     expect(meanOneDecimal(2, 1)).toBe(2);
   });
 
+  it("counts a header only from an OWNER, MEMBER or COLLABORATOR; any other author is ignored", () => {
+    const header = reviewHeader("Reviewer", 1);
+    for (const association of ["OWNER", "MEMBER", "COLLABORATOR"]) {
+      expect(
+        m5([commentItem(header, association)]).summary.with_headers,
+        association,
+      ).toBe(1);
+    }
+    for (const association of [
+      "NONE",
+      "CONTRIBUTOR",
+      "FIRST_TIME_CONTRIBUTOR",
+      "FIRST_TIMER",
+      "MANNEQUIN",
+      "owner",
+      "",
+      null,
+    ]) {
+      const result = m5([commentItem(header, association)]);
+      expect(result.summary.with_headers, String(association)).toBe(0);
+      expect(result.prs).toEqual([
+        { number: 7, reviewer: null, sentinel: null },
+      ]);
+    }
+    // A forged header next to a real one adds no round.
+    const mixed = m5([
+      commentItem(reviewHeader("Sentinel", 1), "OWNER"),
+      commentItem(reviewHeader("Sentinel", 2), "NONE"),
+    ]);
+    expect(mixed.prs).toEqual([{ number: 7, reviewer: null, sentinel: 1 }]);
+  });
+
   it("prints no text of a comment, also for header-shaped comments with Markdown", () => {
     const hostile = `${reviewHeader("Reviewer", 1, ` ${INJECTION}`)}\n${INJECTION}`;
     const world = onePull({ comments: commentsOf(hostile, INJECTION) });
@@ -731,6 +768,24 @@ describe("the Unavailable before line and the coverage start", () => {
       sampleRecord({ ts: "2026-11-01T00:00:00.000Z", project: "_unknown" }),
     ]);
     expect(unavailable(DAY, onlyUnknown)?.before).toBeNull();
+  });
+
+  it("does not let a record that names another project move the coverage start", () => {
+    const dir = projectDirectory([
+      sampleRecord({
+        ts: "2026-11-01T00:00:00.000Z",
+        project: "other-project",
+      }),
+      sampleRecord({ ts: "2026-11-14T00:00:00.000Z" }),
+    ]);
+    expect(unavailable(DAY, dir)?.before).toBe("2026-11-14T00:00:00.000Z");
+    const onlyOther = projectDirectory([
+      sampleRecord({
+        ts: "2026-11-01T00:00:00.000Z",
+        project: "other-project",
+      }),
+    ]);
+    expect(unavailable(DAY, onlyOther)?.before).toBeNull();
   });
 
   it("reads a missing directory, no directory and an empty file as no coverage", () => {
@@ -1098,7 +1153,10 @@ describe("the Ledger location, shared with the writer", () => {
     const home = tempHome();
     const primary = realpathSync(tempRepo());
     try {
-      expect(projectLedgerDir(home, primary)).toBe(ledgerDirectory(home));
+      expect(projectLedgerDir(home, primary)).toEqual({
+        dir: ledgerDirectory(home),
+        project: "lunarhunt",
+      });
       expect(projectLedgerDir(null, primary)).toBeNull();
       expect(projectLedgerDir(home, null)).toBeNull();
       expect(projectLedgerDir(home, join(primary, "missing"))).toBeNull();

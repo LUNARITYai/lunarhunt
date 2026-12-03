@@ -334,10 +334,27 @@ export type ReviewHeader = { role: ReviewRole; round: number };
 const REVIEW_HEADER =
   /^\*\*(Reviewer|Sentinel) round ([1-9][0-9]?): [0-9]+ blocking, [0-9]+ non-blocking\*\* at [0-9a-f]{7,40}/;
 
+/**
+ * The repository is public, so any account can post a header-shaped comment. Only these
+ * `author_association` values count; a missing field or any other value is ignored. This is
+ * narrower than the spec's assumption that all comments come from one token.
+ */
+const TRUSTED_ASSOCIATIONS: readonly string[] = [
+  "OWNER",
+  "MEMBER",
+  "COLLABORATOR",
+];
+
 /** A comment is reduced to its header, or to null; the body is not kept. */
 const commentSchema = z
-  .object({ body: z.string().nullish() })
+  .object({
+    body: z.string().nullish(),
+    author_association: z.string().nullish(),
+  })
   .transform((raw): ReviewHeader | null => {
+    if (!TRUSTED_ASSOCIATIONS.includes(raw.author_association ?? "")) {
+      return null;
+    }
     const first = (raw.body ?? "").split("\n", 1)[0] ?? "";
     const match = REVIEW_HEADER.exec(first.replace(/\r$/, ""));
     return match === null

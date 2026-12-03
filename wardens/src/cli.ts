@@ -229,7 +229,7 @@ async function main(): Promise<void> {
           now: () => new Date(),
           sidecar:
             home !== null && primary !== null ? readRepo(home, primary) : null,
-          ledgerDir: projectLedgerDir(home, primary),
+          ledger: projectLedgerDir(home, primary),
         });
         if (result.stdout.length > 0) {
           process.stdout.write(result.stdout);

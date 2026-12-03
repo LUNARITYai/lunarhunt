@@ -1,4 +1,4 @@
-import { ledgerCoverageStart } from "./coverage.ts";
+import { ledgerCoverageStart, type ProjectLedger } from "./coverage.ts";
 import {
   checkGhVersion,
   fetchMergedPulls,
@@ -25,10 +25,11 @@ export type ReportDeps = {
   /** The issue-repository sidecar value of the primary checkout (`readRepo`), or null. */
   sidecar: string | null;
   /**
-   * The `<project>` Ledger directory (`~/.local/state/panopticon/ledger/<project>`), or absent when
-   * the caller has none. `cli.ts` does not pass it yet, so a real run reports no Ledger coverage.
+   * The `<project>` Ledger directory (`~/.local/state/panopticon/ledger/<project>`) and its project
+   * name, from `projectLedgerDir`, or null/absent when there is none. `cli.ts` passes it; only
+   * records whose `project` equals this name count for the coverage start.
    */
-  ledgerDir?: string | null;
+  ledger?: ProjectLedger | null;
 };
 
 const PREFIX = "wardens ledger report: ";
@@ -51,7 +52,7 @@ export function runLedgerReport(
     const merged = fetchMergedPulls(deps.gh, input.repo);
     // Task 7 adds the Ledger metrics; 6b reads only the coverage start from the Ledger.
     const metrics = collectGithubMetrics(deps.gh, input.repo, merged, input);
-    const coverageStart = ledgerCoverageStart(deps.ledgerDir ?? null);
+    const coverageStart = ledgerCoverageStart(deps.ledger ?? null);
     const report: Report = reportSchema.parse({
       v: 1,
       window: {

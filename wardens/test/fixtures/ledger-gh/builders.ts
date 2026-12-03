@@ -214,8 +214,16 @@ export function greenChecks(
 }
 
 /** An issue comment as call 5 returns it, reduced to `body` and a synthetic author. */
-export function commentItem(body: string): Record<string, unknown> {
-  return { id: 1, user: { login: "synthetic-user" }, body };
+export function commentItem(
+  body: string,
+  association: string | null = "OWNER",
+): Record<string, unknown> {
+  return {
+    id: 1,
+    user: { login: "synthetic-user" },
+    body,
+    ...(association === null ? {} : { author_association: association }),
+  };
 }
 
 /** The first line of a review-round comment as the github-writing skill shapes it. */
