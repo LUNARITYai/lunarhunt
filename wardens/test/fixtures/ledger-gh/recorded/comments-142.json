@@ -1,0 +1,39 @@
+[
+  [
+    {
+      "id": 1,
+      "user": {
+        "login": "synthetic-user"
+      },
+      "body": "Synthetic comment text."
+    },
+    {
+      "id": 2,
+      "user": {
+        "login": "synthetic-user"
+      },
+      "body": "Synthetic comment text."
+    },
+    {
+      "id": 3,
+      "user": {
+        "login": "synthetic-user"
+      },
+      "body": "Synthetic comment text."
+    },
+    {
+      "id": 4,
+      "user": {
+        "login": "synthetic-user"
+      },
+      "body": "Synthetic comment text."
+    },
+    {
+      "id": 5,
+      "user": {
+        "login": "synthetic-user"
+      },
+      "body": "Synthetic comment text."
+    }
+  ]
+]

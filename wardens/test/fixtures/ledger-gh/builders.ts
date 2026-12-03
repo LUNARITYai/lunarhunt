@@ -24,22 +24,36 @@ export type World = {
   runs: Record<string, unknown[]>;
   /** Call 4, by head SHA. */
   checks: Record<string, unknown[]>;
+  /** Call 5, by PR number: the comments of the single page. A PR the world does not list has none. */
+  comments: Record<number, unknown[]>;
+  /** Call 6: the commits on `main` of the single page. */
+  main: unknown[];
 };
 
 export const GH_VERSION =
   "gh version 2.103.3 (2026-10-26)\nhttps://example.invalid/\n";
 
 export function emptyWorld(): World {
-  return { version: GH_VERSION, pulls: [], commits: {}, runs: {}, checks: {} };
+  return {
+    version: GH_VERSION,
+    pulls: [],
+    commits: {},
+    runs: {},
+    checks: {},
+    comments: {},
+    main: [],
+  };
 }
 
-/** The argv shapes of the spec, calls 0 to 4. Anything else is a bug the fake runner reports. */
+/** The argv shapes of the spec, calls 0 to 6. Anything else is a bug the fake runner reports. */
 export const ARGV_SHAPES: RegExp[] = [
   /^--version$/,
   /^api --paginate --slurp repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pulls\?state=closed&base=main&per_page=100$/,
   /^api --paginate --slurp repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pulls\/[1-9][0-9]*\/commits\?per_page=100$/,
   /^api --paginate --slurp repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\?event=pull_request&branch=[A-Za-z0-9._%-]+&per_page=100$/,
   /^api --paginate --slurp repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/commits\/[0-9a-f]{40}\/check-runs\?filter=all&per_page=100$/,
+  /^api --paginate --slurp repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/issues\/[1-9][0-9]*\/comments\?per_page=100$/,
+  /^api --paginate --slurp repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/commits\?sha=main&since=[0-9]{4}-[0-9]{2}-[0-9]{2}T00:00:00Z&until=[0-9]{4}-[0-9]{2}-[0-9]{2}T23:59:59Z&per_page=100$/,
 ];
 
 export type FakeGh = { gh: GhRunner; calls: string[][] };
@@ -75,6 +89,13 @@ export function fakeGh(
     if (/\/pulls\?/.test(path)) {
       return page([world.pulls]);
     }
+    const commented = /\/issues\/([0-9]+)\/comments\?/.exec(path)?.[1];
+    if (commented !== undefined) {
+      return page([world.comments[Number(commented)] ?? []]);
+    }
+    if (/\/commits\?sha=main&/.test(path)) {
+      return page([world.main]);
+    }
     if (commits !== undefined) {
       const list = world.commits[Number(commits)];
       return list === undefined ? { status: 1, stdout: "" } : page([list]);
@@ -106,6 +127,8 @@ export function pullItem(spec: {
   merged: string | null;
   head: string;
   title?: string;
+  /** The squash commit; default `sha(number + 5000)`. */
+  mergeSha?: string | null;
 }): Record<string, unknown> {
   return {
     number: spec.number,
@@ -113,7 +136,8 @@ export function pullItem(spec: {
     body: `Synthetic body ${spec.number}`,
     created_at: spec.created,
     merged_at: spec.merged,
-    merge_commit_sha: sha(spec.number + 5000),
+    merge_commit_sha:
+      spec.mergeSha === undefined ? sha(spec.number + 5000) : spec.mergeSha,
     head: { sha: spec.head, ref: spec.ref },
   };
 }
@@ -121,10 +145,11 @@ export function pullItem(spec: {
 export function commitItem(
   message: string,
   sha40: string = sha(1),
+  parents = 1,
 ): Record<string, unknown> {
   return {
     sha: sha40,
-    parents: [{ sha: sha(2) }],
+    parents: Array.from({ length: parents }, (_, i) => ({ sha: sha(2 + i) })),
     commit: { message, committer: { date: "2026-11-10T10:00:00Z" } },
   };
 }
@@ -188,6 +213,33 @@ export function greenChecks(
   );
 }
 
+/** An issue comment as call 5 returns it, reduced to `body` and a synthetic author. */
+export function commentItem(
+  body: string,
+  association: string | null = "OWNER",
+): Record<string, unknown> {
+  return {
+    id: 1,
+    user: { login: "synthetic-user" },
+    body,
+    ...(association === null ? {} : { author_association: association }),
+  };
+}
+
+/** The first line of a review-round comment as the github-writing skill shapes it. */
+export function reviewHeader(
+  role: "Reviewer" | "Sentinel",
+  round: number,
+  tail = "",
+): string {
+  return `**${role} round ${round}: 0 blocking, 2 non-blocking** at abc1234${tail}`;
+}
+
+/** A commit as call 6 returns it, reduced to its SHA. */
+export function mainCommit(sha40: string): Record<string, unknown> {
+  return { sha: sha40, commit: { message: "synthetic: direct push" } };
+}
+
 /** One merged agent PR in a world, with call 2 to 4 data supplied by the caller. */
 export function addPull(
   world: World,
@@ -196,10 +248,14 @@ export function addPull(
     commits?: unknown[];
     runs?: unknown[];
     checks?: Record<string, unknown[]>;
+    comments?: unknown[];
   },
 ): void {
   world.pulls.push(pullItem(spec));
   world.commits[spec.number] = options.commits ?? [agentCommit()];
+  if (options.comments !== undefined) {
+    world.comments[spec.number] = options.comments;
+  }
   world.runs[spec.ref] = options.runs ?? [];
   Object.assign(world.checks, options.checks ?? {});
 }
@@ -219,6 +275,9 @@ export function recordedWorld(): World {
   world.pulls = (recorded("pulls.json")[0] as unknown[]).slice();
   for (const number of [141, 142]) {
     world.commits[number] = recorded(`commits-${number}.json`)[0] as unknown[];
+    world.comments[number] = recorded(
+      `comments-${number}.json`,
+    )[0] as unknown[];
     const runs = (
       recorded(`runs-${number}.json`)[0] as {
         workflow_runs: { head_branch: string }[];

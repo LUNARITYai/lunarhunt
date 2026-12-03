@@ -5,6 +5,7 @@ import { type RunResult, runCheck, runHook } from "./engine.ts";
 import { resolveRole } from "./engines.ts";
 import { gitToplevel } from "./git.ts";
 import { trustedHome } from "./home.ts";
+import { projectLedgerDir } from "./ledger/report/coverage.ts";
 import { ghRunner } from "./ledger/report/gh.ts";
 import { runLedgerReport } from "./ledger/report/index.ts";
 import { engineMessage } from "./messages.ts";
@@ -228,6 +229,7 @@ async function main(): Promise<void> {
           now: () => new Date(),
           sidecar:
             home !== null && primary !== null ? readRepo(home, primary) : null,
+          ledger: projectLedgerDir(home, primary),
         });
         if (result.stdout.length > 0) {
           process.stdout.write(result.stdout);

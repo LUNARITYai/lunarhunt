@@ -226,7 +226,8 @@ describe("gh version (call 0)", () => {
     ]) {
       const { fake, result } = run(DAY, { ...emptyWorld(), version: ok });
       expect(result.exitCode).toBe(0);
-      expect(fake.calls).toHaveLength(2);
+      // The version, call 1 and call 6; no pull request means no per-PR call.
+      expect(fake.calls).toHaveLength(3);
     }
   });
 
@@ -1348,23 +1349,19 @@ describe("untrusted text (C-20)", () => {
 
   it("drops titles and bodies at parse time: only the fields used survive", () => {
     const world = sentinelWorld();
-    const pulls = fetchMergedPulls(
-      fakeGh(world).gh,
-      REPO,
-      0,
-      Number.MAX_SAFE_INTEGER,
-    );
+    const pulls = fetchMergedPulls(fakeGh(world).gh, REPO);
     expect(pulls).toHaveLength(1);
     expect(Object.keys(pulls[0] ?? {}).sort()).toEqual([
       "createdAt",
       "headRef",
       "headSha",
+      "mergeCommitSha",
       "mergedAt",
       "number",
     ]);
     expect(JSON.stringify(pulls)).not.toContain(SENTINEL);
     const commits = fetchPrCommits(fakeGh(world).gh, REPO, 11);
-    expect(commits).toEqual([{ tools: ["claude"] }]);
+    expect(commits).toEqual([{ sha: sha(1), parents: 1, tools: ["claude"] }]);
     expect(JSON.stringify(commits)).not.toContain(SENTINEL);
   });
 
@@ -1392,8 +1389,12 @@ describe("basis and output skeleton", () => {
 
   it("gives every JSON result a basis and an available flag", () => {
     const report = json(DAY, world());
-    for (const metric of Object.values(report.metrics)) {
-      expect(metric.basis).toBe("github");
+    // B2 and M7 are `github+ledger` by definition (spec "Metrics"); the others are GitHub-only.
+    const mixed = ["b2", "m7"];
+    for (const [key, metric] of Object.entries(report.metrics)) {
+      expect(metric.basis, key).toBe(
+        mixed.includes(key) ? "github+ledger" : "github",
+      );
       expect(metric.available).toBe(true);
     }
     for (const criterion of report.criteria) {
@@ -1407,7 +1408,9 @@ describe("basis and output skeleton", () => {
     for (const heading of lines.filter(
       (l) => l.startsWith("## M") || l.startsWith("## B"),
     )) {
-      expect(heading).toContain("(basis: github)");
+      expect(heading).toMatch(
+        /\(basis: (github|github\+ledger, agent-writable, unverified)\)$/,
+      );
     }
     expect(
       lines.filter(
@@ -1449,23 +1452,20 @@ describe("basis and output skeleton", () => {
     expect(fromSidecar).not.toContain("Warning");
   });
 
-  it("prints nothing for the metrics Task 6b and 7 add, rather than a zero", () => {
+  it("prints nothing for the metrics Task 7 adds, rather than a zero", () => {
     const { result } = run(DAY, world());
-    for (const later of [
-      "M4",
-      "M5",
-      "M6",
-      "M7",
-      "M8",
-      "B2",
-      "B3",
-      "B4",
-      "B5",
-      "B6",
-    ]) {
+    for (const later of ["M4", "M6", "M8", "B4", "B5", "B6"]) {
       expect(result.stdout).not.toContain(`## ${later}`);
     }
-    expect(Object.keys(json(DAY, world()).metrics)).toEqual(["m1", "m2", "b1"]);
+    expect(Object.keys(json(DAY, world()).metrics)).toEqual([
+      "m1",
+      "m2",
+      "b1",
+      "b2",
+      "b3",
+      "m5",
+      "m7",
+    ]);
   });
 });
 
@@ -1483,6 +1483,7 @@ describe("golden: the recorded fixtures", () => {
       "window",
       "sources",
       "metrics",
+      "unavailable",
       "criteria",
     ]);
     expect(Object.keys(parsed.window ?? {})).toEqual([
@@ -1490,9 +1491,21 @@ describe("golden: the recorded fixtures", () => {
       "until",
       "backfill",
     ]);
-    expect(Object.keys(parsed.sources ?? {})).toEqual(["repo", "repo_from"]);
+    expect(Object.keys(parsed.sources ?? {})).toEqual([
+      "repo",
+      "repo_from",
+      "ledger_coverage_start",
+    ]);
     const metrics = parsed.metrics as Record<string, Record<string, unknown>>;
-    expect(Object.keys(metrics)).toEqual(["m1", "m2", "b1"]);
+    expect(Object.keys(metrics)).toEqual([
+      "m1",
+      "m2",
+      "b1",
+      "b2",
+      "b3",
+      "m5",
+      "m7",
+    ]);
     expect(Object.keys(metrics.m1 ?? {})).toEqual([
       "basis",
       "available",
@@ -1558,7 +1571,7 @@ describe("golden: the recorded fixtures", () => {
     expect(JSON.parse(result.stdout)).toEqual({
       v: 1,
       window: { since: "2026-11-17", until: "2026-11-18", backfill: false },
-      sources: { repo: REPO, repo_from: "flag" },
+      sources: { repo: REPO, repo_from: "flag", ledger_coverage_start: null },
       metrics: {
         m1: {
           basis: "github",
@@ -1593,6 +1606,44 @@ describe("golden: the recorded fixtures", () => {
           excluded: [],
         },
         b1: { basis: "github", available: true, count: 0, items: [] },
+        b2: { basis: "github+ledger", available: true, count: 0, items: [] },
+        // No main commits in this world: B3 is exercised in ledger-report-github.test.ts.
+        b3: { basis: "github", available: true, count: 0, items: [] },
+        m5: {
+          basis: "github",
+          available: true,
+          prs: [
+            { number: 141, reviewer: null, sentinel: null },
+            { number: 142, reviewer: null, sentinel: null },
+          ],
+          summary: {
+            with_headers: 0,
+            reviewer: { prs: 0, mean: null, max: null },
+            sentinel: { prs: 0, mean: null, max: null },
+            limit: 2,
+            above_limit: [],
+          },
+        },
+        m7: {
+          basis: "github+ledger",
+          available: true,
+          github: { count: 0, prs: [] },
+          ledger: { available: false },
+        },
+      },
+      unavailable: {
+        before: null,
+        metrics: [
+          "b4",
+          "b5",
+          "b6",
+          "engine_denies",
+          "m4",
+          "m6",
+          "m7_ledger",
+          "m8",
+          "in_session",
+        ],
       },
       criteria: [
         {
@@ -1621,6 +1672,7 @@ describe("golden: the recorded fixtures", () => {
         "",
         "- Repository: example-org/example-repo (from flag)",
         "- Window: 2026-11-17 to 2026-11-18 UTC",
+        "- Ledger coverage start: none",
         "",
         "## M1. Merged agent PRs (basis: github)",
         "",
@@ -1637,6 +1689,31 @@ describe("golden: the recorded fixtures", () => {
         "## B1. Merged with a required check not green (basis: github)",
         "",
         "Candidates: 0",
+        "",
+        "## B2. PR commits without a trailer (basis: github+ledger, agent-writable, unverified)",
+        "",
+        "Candidates: 0",
+        "",
+        "## B3. Commits on main without a merged PR (basis: github)",
+        "",
+        "Candidates: 0",
+        "",
+        "## M5. Review rounds per PR (basis: github)",
+        "",
+        "PRs with headers: 0",
+        "- Reviewer: no PR with headers",
+        "- Sentinel: no PR with headers",
+        "Above 2 rounds for one role: 0",
+        "",
+        "- #141: Reviewer n/a, Sentinel n/a",
+        "- #142: Reviewer n/a, Sentinel n/a",
+        "",
+        "## M7. Runs with tool other than claude (basis: github+ledger, agent-writable, unverified)",
+        "",
+        "GitHub half, PRs with a cursor trailer: 0",
+        "Ledger half: not computed",
+        "",
+        "Unavailable for the whole window (no Ledger records): B4, B5, B6, engine denies, M4, M6, M7 (Ledger half), M8, in_session marks.",
         "",
         "## Phase-1 criteria",
         "",
