@@ -39,9 +39,9 @@ How agent sessions run on the agent host (Krzysztof's Mac). A fresh OVERSEER, im
 ## What every brief contains
 
 - A goal line at the top: one sentence on what the PR achieves.
-- Bug briefs: the failing reproduction test lands as its own commit before the fix ([C-15](../constitution.md)).
+- Bug briefs: the failing reproduction test ([C-15](../constitution.md)) lands as its own commit before the fix. The `test:waived` exception stays as C-15 defines it.
 - Before planning parallel work, OVERSEER checks four points: blocking first steps, independent workstreams, shared mutable state, and the smallest safe split. Overlap rules are in [ADR-0016 D3](../decisions/0016-parallel-work-and-a-single-overseer.md).
-- A review finding marked blocking names the run that proves it: a command and its output, or a failing test. What counts as blocking is defined in [ADR-0016 D9](../decisions/0016-parallel-work-and-a-single-overseer.md). Source: [research note 0003](../research/0003-pstack-poteto-mode-evaluation.md).
+- A review finding marked blocking names the run that proves it (a command and its output, or a failing test), or, for an exploitable item that has no run yet, the concrete attack path. What counts as blocking is defined in [ADR-0016 D9](../decisions/0016-parallel-work-and-a-single-overseer.md). Source: [research note 0003](../research/0003-pstack-poteto-mode-evaluation.md).
 
 ## Reading status
 
