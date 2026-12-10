@@ -41,18 +41,19 @@ Enforcement status per C-01: **enforced** (a check exists today), **planned** (n
 - Enforcement: **not yet enforced** (Reviewer, non-blocking finding).
 
 **D2. No commented-out code.** Code that is not needed is deleted; git keeps the history. This part is a MUST.
-- Enforcement: **planned** for Python: Ruff rule `ERA001` (eradicate) in `pyproject.toml`, follow-up issue. TypeScript: **not yet enforced** (Reviewer); Biome is not relied on for it.
+- Enforcement: **planned** for Python: Ruff rule `ERA001` (eradicate) in `pyproject.toml`, #157. TypeScript: **not yet enforced** (Reviewer); Biome is not relied on for it.
 
-**D3. The Reviewer checks the rule on every diff.** A finding under D1 is non-blocking. A finding under D2 is non-blocking too, unless the commented-out code hides a regression; review economy (ADR-0016 D9) is unchanged.
+**D3. The Reviewer checks the rule on every diff.** A finding under D1 or D2 is non-blocking. It is blocking only when it also meets ADR-0016 D9, for example commented-out code that switches off a check that runs on `main`.
 - Enforcement: **not yet enforced** (OVERSEER's review briefs).
 
 **D4. pstack's `comment-sicko` and `no-comments` are not used.** They would delete explanatory comments and edit code from a review role.
 
-### Proposed normative change (applied by an agent on an `ask` path with Krzysztof's approval)
+### Normative change (applied by Krzysztof on an `ask` path, with a one-off script)
 
-`docs/constitution.md`, section II (Way of working), new principle after C-33. C-34 is reserved by ADR-0016 and not yet in the file, so this principle is C-35:
+`docs/constitution.md`, section II (Way of working), new principle after C-33 and its enforcement line. C-34 is reserved by ADR-0016 and not yet in the file, so this principle is C-35:
 
-> **C-35 Comments explain why.** Code comments SHOULD explain why the code is as it is (a reason, constraint, trade-off or link to an issue or ADR), not restate what it does. Commented-out code MUST NOT be committed; delete it, git keeps the history.
+> **C-35 Comments explain why.** Code comments SHOULD explain why the code is as it is (a reason, constraint, trade-off or link to an issue or ADR), not restate what it does. Commented-out code MUST NOT be committed; delete it, git keeps the history. The rule applies to new and changed lines; existing comments are not swept.
+> *Enforced by:* Reviewer on every diff (not yet enforced by a tool); Ruff `ERA001` for Python (planned, #157). [ADR-0021](decisions/0021-code-comments-explain-why.md)
 
 ### Consequences
 
@@ -64,7 +65,7 @@ Enforcement status per C-01: **enforced** (a check exists today), **planned** (n
 ### Confirmation
 
 - Reviewer: every diff is checked against C-35 (D3).
-- Ruff `ERA001` (planned, follow-up issue): commented-out Python code fails `pnpm check`.
+- Ruff `ERA001` (planned, #157): commented-out Python code fails `pnpm check`.
 - Human: Krzysztof merges this pull request (`risk:high`, C-24, C-32).
 
 ## Pros and Cons of the Options

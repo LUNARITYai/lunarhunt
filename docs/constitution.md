@@ -54,9 +54,10 @@ The non-negotiable principles for every agent and human working in this reposito
 *Enforced by:* `toolchain-guard`.
 
 **C-33 One task, one worktree.** An agent MUST do each task in its own git worktree named `<issue-number>-<slug>` on the task branch (C-09), created with `wardens worktree new` or the tool's native worktree mechanism. Agents MUST NOT edit files or run write commands in the primary checkout or on `main`; reading there is allowed. Worktree setup MUST NOT copy secrets or `.env` files from the primary checkout. Humans MAY keep working in the primary checkout.
-
-**C-35 Comments explain why.** Code comments SHOULD explain why the code is as it is (a reason, constraint, trade-off or link to an issue or ADR), not restate what it does. Commented-out code MUST NOT be committed; delete it, git keeps the history.
 *Enforced by:* `worktree-guard` (planned, ring 0); `main` ruleset (no direct push); `pr-check` (branch convention); The Ledger flags agent runs outside a worktree. [ADR-0012](decisions/0012-task-isolation-with-git-worktrees.md).
+
+**C-35 Comments explain why.** Code comments SHOULD explain why the code is as it is (a reason, constraint, trade-off or link to an issue or ADR), not restate what it does. Commented-out code MUST NOT be committed; delete it, git keeps the history. The rule applies to new and changed lines; existing comments are not swept.
+*Enforced by:* Reviewer on every diff (not yet enforced by a tool); Ruff `ERA001` for Python (planned, #157). [ADR-0021](decisions/0021-code-comments-explain-why.md)
 
 ## III. Tests
 
