@@ -124,3 +124,4 @@ lunarhunt/
 - Related: ADR-0004 (Wardens), ADR-0005 (engine), ADR-0006 (Covenant), ADR-0010 (observability stack).
 - Amended by ADR-0013: `pnpm check` includes the contract drift check; generated packages carry a README and header note instead of `AGENTS.md`.
 - See also ADR-0014: Renovate for dependency updates.
+- Amended by ADR-0022: PANOPTICON moves to `LUNARITYai/panopticon`; LunarHunt is frozen with its in-tree `wardens/` until the cutover.

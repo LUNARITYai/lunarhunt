@@ -24,3 +24,4 @@ ADRs for PANOPTICON (LUNARITY), written in [MADR 4.0](https://adr.github.io/madr
 | [0019](0019-ask-paths-that-agents-can-reach.md) | Ask paths that agents can reach, and paths that stay human-only | accepted |
 | [0020](0020-adr-status-is-set-by-the-merge.md) | An ADR is accepted by the merge of its pull request | accepted |
 | [0021](0021-code-comments-explain-why.md) | Code comments explain why; no commented-out code | accepted |
+| [0022](0022-extract-panopticon-and-freeze-lunarhunt.md) | Extract PANOPTICON into `LUNARITYai/panopticon` and freeze LunarHunt | accepted |
