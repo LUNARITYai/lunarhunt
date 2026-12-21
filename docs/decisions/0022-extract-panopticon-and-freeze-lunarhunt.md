@@ -89,7 +89,7 @@ It has no Dev Container for now.
 - that the vendored path and the pin file are human-only (`protected.deny` for agents) in the template Charter;
 - that ring 0 hooks and git hooks run only the primary checkout's bundle, resolved through the anchor, never a worktree's copy;
 - how the anchor is written by `wardens sync` and how the launcher and `bundlePrimary` derive the primary for a vendored bundle;
-- integrity: a pinned SHA-256 of both files in the pin file, checked by `wardens doctor` and by a required CI check in the consumer;
+- integrity: a pinned SHA-256 of both files in the pin file, checked by `wardens doctor`, by a required CI check in the consumer, and by the launcher before each hook run, failing closed on a mismatch;
 - provenance: the bundle is rebuilt reproducibly from the tagged commit, or carries a build attestation;
 - staleness: the pinned hash plus a minimum-version floor in The Charter, with `doctor` failing below the floor. A consumer has no `wardens/src` to hash.
 
@@ -107,11 +107,11 @@ Only Krzysztof creates tags and releases. #93 (shim on PATH) follows this spec.
 
 **D6. LunarHunt freeze.**
 - No new product or platform work starts in `LUNARITYai/lunarhunt`.
-- Its `wardens/`, Charter, hooks and CI stay as they are. They are unmaintained and are not a security boundary against a hostile agent. Open Wardens security issues (#72, #126, #127, #143, #150) are fixed only in panopticon.
-- After the D7 and D9 steps that need LunarHunt, no agent session runs in LunarHunt until the cutover. A security fix in panopticon triggers Krzysztof's choice: a human-reviewed backport or the cutover.
+- Its `wardens/`, Charter, hooks and CI stay as they are. They are unmaintained and are not a security boundary against a hostile agent. Open Wardens hardening issues (#72, #126, #127, #143) are fixed only in panopticon.
+- After the D7 and D9 steps that need LunarHunt, no agent session runs in LunarHunt until the cutover. This rests on Krzysztof's launch discipline; the Charter still permits agents. A security fix in panopticon triggers Krzysztof's choice: a human-reviewed backport or the cutover.
 - The cutover to `@lunarity/wardens` waits for the unfreeze and gets its own issue. It removes `wardens/` and the moved docs and changes the Charter, CODEOWNERS, workflows and `lefthook.yml`.
-- Until then, the only LunarHunt file change is a freeze note. Krzysztof edits the status line of the root `AGENTS.md` (human-only). The note points to `LUNARITYai/panopticon` and to the open security issues.
-- #14, #120–#122 and #157 stay open in LunarHunt. OVERSEER removes `agent:ready` from #157.
+- Until then, the only LunarHunt file change is a freeze note. Krzysztof edits the status line of the root `AGENTS.md` (human-only). The note points to `LUNARITYai/panopticon` and to the open hardening issues.
+- #14, #120–#122 and #157 stay open in LunarHunt. At the freeze, OVERSEER removes `agent:ready` from every open LunarHunt issue.
 - Renovate pull requests are not merged while LunarHunt is frozen. Krzysztof may turn Renovate off for the repository. Dependabot alerts stay on.
 
 **D7. Issues and pull requests.**
@@ -144,7 +144,7 @@ Only Krzysztof creates tags and releases. #93 (shim on PATH) follows this spec.
   - builds the bundle and runs `wardens sync`, which writes the anchor;
   - sets the `main` ruleset with the required checks and tag protection, CODEOWNERS for `wardens/**` and the Charter, and a read-only workflow token (ADR-0019 preconditions).
   
-  Until then, agent sessions there are read-only.
+  Until then, agent sessions there are read-only, kept by Krzysztof's launch discipline because ring 0 is not live yet.
 - LunarHunt is public as of 2026-12-21 (checked), so the imported history adds no exposure. New content and transferred issues are checked for secrets before panopticon is made public. Making it public cannot be undone.
 
 ### Consequences
