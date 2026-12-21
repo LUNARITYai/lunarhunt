@@ -9,12 +9,14 @@ consulted: OVERSEER (AI)
 
 ## Context and Problem Statement
 
-ADR-0007 put PANOPTICON and LunarHunt in one repository and planned to extract PANOPTICON "once it is stable". On 2026-12-21, 34 of 39 open issues and pull requests in `LUNARITYai/lunarhunt` are platform work (Wardens, The Ledger, sandbox, agent identity, CI). Only #14, #120–#122 and #157 are LunarHunt work.
+ADR-0007 put PANOPTICON and LunarHunt in one repository and planned to extract PANOPTICON "once it is stable". On 2026-12-21, before #161 and PR #162 were opened, 34 of the 39 open issues and pull requests in `LUNARITYai/lunarhunt` were platform work: Wardens, The Ledger, sandbox, agent identity, and CI and ruleset hardening (#108). Only #14, #120–#122 and #157 are LunarHunt work.
 
 Krzysztof decided to freeze LunarHunt: other projects have higher priority, gain more from PANOPTICON and make a better proving ground for it. PANOPTICON must therefore be usable outside this repository.
 
 `wardens/` assumes it lives in the repository it guards:
-- The hook launcher and `bundlePrimary` (`wardens/src/trusted.ts`, #73) derive the trusted primary checkout from `<primary>/wardens/dist/wardens.mjs`.
+- The hook launcher reads the anchor `~/.config/panopticon/primaries`, written by `wardens sync`, and runs `<primary>/wardens/dist/wardens.mjs` for the primary it finds there.
+- `bundlePrimary` (`wardens/src/trusted.ts`, #73) goes the other way: from that bundle path to the primary, which it then checks against the anchor.
+- `wardens/src/charter.ts` loads the schema from `../schema/charter.schema.json`, relative to the bundle.
 - The stale-bundle check (`wardens/src/stale.ts`) hashes `<primary>/wardens/src`.
 - The generated `lefthook.yml` always runs Ruff through `uv` and runs `agent-trailer` from TypeScript source.
 
@@ -24,6 +26,7 @@ How is PANOPTICON moved, how do other repositories consume it, and what happens 
 
 - Other repositories can adopt Wardens without copying source
 - No change to the trusted-primary boundary without a spec and a Sentinel review (#73)
+- The bundle that guards a repository is never code an agent can change
 - Least human work on human-only paths (ADR-0019) while LunarHunt is frozen
 - Issue history and links stay readable
 - No registry token in CI, the Dev Container or agent sessions (C-18)
@@ -35,87 +38,134 @@ How is PANOPTICON moved, how do other repositories consume it, and what happens 
 3. Keep the monorepo; other projects consume Wardens from `LUNARITYai/lunarhunt`
 4. Start `LUNARITYai/panopticon` from a fresh tree without history
 
-Distribution of the built Wardens (for option 1 and 2):
+Distribution of the built Wardens (for options 1 and 2):
 
-- a. Consumer repositories vendor the built bundle at a fixed, committed path
+- a. Consumer repositories vendor the built bundle at a fixed, committed, human-only path
 - b. GitHub Packages (npm registry)
 - c. A GitHub Release asset
 - d. A git tag installed as a dependency
 
 ## Decision Outcome
 
-Chosen option: **1** with distribution **a**. It gives other projects Wardens now. It moves the hardest part, the cutover of a repository under live Wardens, to a time when LunarHunt is active again and the package has been proven in another repository.
+Chosen option: **1** with distribution **a**. It makes Wardens available to other projects once the D4 spec is merged and `v0.1.0` is tagged. It moves the hardest part, the cutover of a repository under live Wardens, to a time when LunarHunt is active again and the package has been proven in another repository.
 
 ### Decisions
 
-**D1. Boundary.** These move to `LUNARITYai/panopticon`:
+**D1. Boundary.** Copied with history to `LUNARITYai/panopticon`:
 - `wardens/` (all files)
-- `docs/constitution.md`, `docs/decision-log.md`, `docs/decisions/README.md`, ADR-0001–0017 and ADR-0019–0022
+- `docs/constitution.md`, `docs/decision-log.md`, `docs/decisions/README.md` and every ADR except ADR-0018. ADR-0015 stays unused: its draft is in PR #70.
 - `docs/specs/AGENTS.md` and the specs `2026-11-04-wardens-core.md`, `2026-11-04-wardens-sync.md`, `2026-11-05-wardens-worktree.md`, `2026-11-14-ledger-v0.md`
 - `docs/operations/` and `docs/research/`
-- the `github-writing` skill and its Cursor rule
+- `.claude/skills/github-writing/` and `.cursor/rules/github-writing.mdc`
 
-These stay in LunarHunt: `apps/`, `packages/`, ADR-0018, `docs/specs/2026-11-13-lunarhunt-data-model.md`, and the LunarHunt Charter, Covenant, toolchain and CI files.
+Everything else stays only in LunarHunt: `apps/`, `packages/`, ADR-0018, `docs/specs/2026-11-13-lunarhunt-data-model.md`, the Charter, the root Covenant, `.devcontainer/`, `.github/`, `lefthook.yml`, `.gitignore`, `README.md` and the toolchain files. LunarHunt keeps its copies of the moved files until the cutover (D6), so its links stay valid.
 
-`LUNARITYai/panopticon` gets a new root (Node and pnpm only), a dogfooded Charter and Covenant, a Node-only CI workflow and a `templates/` folder. The templates are a Charter without LunarHunt paths, ports, `uv` or `cv_data`, an `AGENTS.md`, and `.github` issue forms, labels and PR template.
+`LUNARITYai/panopticon` gets new files, not history, for the rest:
+- a root for Node and pnpm only, with `.gitignore`;
+- a dogfooded Charter and Covenant, and a `lefthook.yml` generated by `wardens sync`;
+- a Node-only CI workflow and `.github/` from the templates;
+- a `templates/` folder: a Charter without LunarHunt paths, ports, `uv` or `cv_data`, an `AGENTS.md`, and `.github` issue forms, labels, PR template and `renovate.json5`.
 
-**D2. History.** `git filter-repo` runs on a fresh mirror clone, never on `LUNARITYai/lunarhunt`. Its message callback rewrites a bare `#N` in commit messages to `LUNARITYai/lunarhunt#N`, so links do not point at unrelated panopticon issues. The tree and log are inspected before the first push.
+It has no Dev Container for now.
 
-**D3. Package and distribution.** The package is `@lunarity/wardens`. A consumer repository vendors the built `wardens.mjs` and `charter.schema.json` at a fixed path, committed. An update is a pull request that replaces both with the files of a tagged release. Nothing is published to a registry, so no token is needed (C-18), and `npm publish` stays denied.
+**D2. History.**
+- `git filter-repo` runs on a fresh single-branch clone of `main`, never on `LUNARITYai/lunarhunt`. It keeps only the D1 paths (an allowlist), with paths unchanged.
+- Its message callback rewrites a bare `#N` in commit messages to `LUNARITYai/lunarhunt#N`. A qualified form (`owner/repo#N`, a URL) is not bare.
+- The source `main` SHA and the `filter-repo` commit map are kept. The imported head is tagged `import-base`.
+- A secret scan (gitleaks) runs on the rewritten history before the first push. Only `main` and `import-base` are pushed, with explicit refspecs.
+- Every SHA changes and commit signatures are lost; old SHAs are found through the commit map.
+- Pushed commits that mention LunarHunt issues add cross-reference events to those issues. This is accepted: it shows where the code went.
+- In imported file content, a bare `#N` still means a LunarHunt issue and is not rewritten. The panopticon root `AGENTS.md` states this. `gh issue transfer` gives a moved issue a new number, and the old URL redirects to it.
 
-**D4. Trusted primary for a vendored bundle.** Before `v0.1.0`, a spec in `LUNARITYai/panopticon` defines:
-- the vendored path;
-- how the launcher and `bundlePrimary` derive the primary from it;
-- how staleness is checked: release version, not a source hash, since a consumer has no `wardens/src`.
+**D3. Package and distribution.**
+- The package is `@lunarity/wardens`.
+- A consumer repository vendors the built `wardens.mjs` and `charter.schema.json` at a fixed path, committed, in the layout `charter.ts` expects.
+- An update or downgrade is a pull request that replaces both with the files of a tagged release. That PR is `risk:high`, authored by a human and merged by Krzysztof.
+- Nothing is published to a registry, so no token is needed (C-18), and `npm publish` stays denied.
+- Inside `LUNARITYai/panopticon` the bundle stays built and not committed.
 
-Sentinel reviews that spec and its pull request. Inside `LUNARITYai/panopticon` the in-repo path `wardens/dist/wardens.mjs` stays. Until the spec is merged, no consumer repository installs the vendored bundle. #93 (shim on PATH) follows this spec.
+**D4. Spec before `v0.1.0`.** A spec in `LUNARITYai/panopticon`, reviewed by Sentinel at its final commit, defines at least:
+- the vendored path, its pin file and the schema layout;
+- that the vendored path and the pin file are human-only (`protected.deny` for agents) in the template Charter;
+- that ring 0 hooks and git hooks run only the primary checkout's bundle, resolved through the anchor, never a worktree's copy;
+- how the anchor is written by `wardens sync` and how the launcher and `bundlePrimary` derive the primary for a vendored bundle;
+- integrity: a pinned SHA-256 of both files in the pin file, checked by `wardens doctor` and by a required CI check in the consumer;
+- provenance: the bundle is rebuilt reproducibly from the tagged commit, or carries a build attestation;
+- staleness: the pinned hash plus a minimum-version floor in The Charter, with `doctor` failing below the floor. A consumer has no `wardens/src` to hash.
+
+Until the spec has `status: ready`:
+- no tag or release of panopticon exists;
+- no template mentions the vendored path;
+- no consumer vendors a bundle.
+
+Only Krzysztof creates tags and releases. #93 (shim on PATH) follows this spec.
 
 **D5. Repo-neutral generated configs.** `render()` stays a pure function of The Charter:
-- Python hooks (Ruff through `uv`) are emitted only when The Charter declares a Python toolchain, not by looking at `pyproject.toml`.
-- `agent-trailer` runs the bundle, not `wardens/src/cli.ts`.
+- Python hooks (Ruff through `uv`) are emitted only when The Charter declares a Python toolchain, not by looking at `pyproject.toml`. This is a new Charter field and a schema change (ADR-0003), with its own issue in panopticon. LunarHunt's Charter gets the field at the cutover.
+- `agent-trailer` runs the primary checkout's bundle, not `wardens/src/cli.ts`.
 - `pnpm check` stays the Definition of Done command. A Charter field for it is added when a non-pnpm repository needs one.
 
 **D6. LunarHunt freeze.**
 - No new product or platform work starts in `LUNARITYai/lunarhunt`.
-- Its `wardens/`, Charter, hooks and CI stay as they are and keep guarding the repository.
-- The cutover to `@lunarity/wardens` waits for the unfreeze and gets its own issue. The cutover removes `wardens/` and the moved docs and changes the Charter, CODEOWNERS, workflows and `lefthook.yml`.
-- Until then, the only LunarHunt change is a freeze note: Krzysztof edits the status line of the root `AGENTS.md` (human-only) and points to `LUNARITYai/panopticon`.
-- #14, #120–#122 and #157 stay open in LunarHunt.
+- Its `wardens/`, Charter, hooks and CI stay as they are. They are unmaintained and are not a security boundary against a hostile agent. Open Wardens security issues (#72, #126, #127, #143, #150) are fixed only in panopticon.
+- After the D7 and D9 steps that need LunarHunt, no agent session runs in LunarHunt until the cutover. A security fix in panopticon triggers Krzysztof's choice: a human-reviewed backport or the cutover.
+- The cutover to `@lunarity/wardens` waits for the unfreeze and gets its own issue. It removes `wardens/` and the moved docs and changes the Charter, CODEOWNERS, workflows and `lefthook.yml`.
+- Until then, the only LunarHunt file change is a freeze note. Krzysztof edits the status line of the root `AGENTS.md` (human-only). The note points to `LUNARITYai/panopticon` and to the open security issues.
+- #14, #120–#122 and #157 stay open in LunarHunt. OVERSEER removes `agent:ready` from #157.
+- Renovate pull requests are not merged while LunarHunt is frozen. Krzysztof may turn Renovate off for the repository. Dependabot alerts stay on.
 
 **D7. Issues and pull requests.**
-- Open platform issues move to `LUNARITYai/panopticon` with `gh issue transfer`, which keeps comments. The labels from `labels.yml` are created there first.
+- Open platform issues move with `gh issue transfer`, which keeps comments, after ring 0 is live in panopticon (D10). The labels from `labels.yml` are created there first.
+- After the transfer, OVERSEER checks that every `needs:human`, `risk:*` and `security` label survived.
+- Links between moved issues are updated to their new numbers.
 - PR #70 and PR #85 are closed with a link to their moved issues. Their branches stay, and the documents are proposed again in panopticon when needed.
 
 **D8. Sandbox and agent identity are parked.**
 - #66, #69 and #82 (and PR #70, PR #85) are not built during the extraction.
-- Whether `overment/limen` covers execution and isolation (isolated clones, OS sandbox, GitHub App identities) is tested in a pilot on a disposable private repository. A later ADR in panopticon records the result.
-- Until that ADR, ADR-0008's phase-2 requirement of a GitHub App identity stands.
+- Until a later ADR decides sandbox and identity:
+  - autonomy phase 2 and every unattended run stay blocked;
+  - the interpreter and pipe classes of #72 that the OS sandbox was to close stay open;
+  - ADR-0008's phase-2 requirement of a GitHub App identity stands.
+- [`overment/limen`](https://github.com/overment/limen) is a candidate for the execution layer. A pilot tests it on a disposable private repository with no real tokens, no access to other repositories and a pinned version.
+- The pilot must show whether it isolates agent runs (files, network, credentials), whether it publishes PRs under an identity other than Krzysztof's, and whether Wardens can still guard inside it. A later ADR in panopticon records the result.
 
 **D9. Tracking and numbering.**
-- A new pinned tracking issue in `LUNARITYai/panopticon` holds the decision queue and the handoff. #7 gets a final comment that points there.
-- Platform ADRs continue in panopticon from ADR-0023. Its `docs/decisions/README.md` notes that ADR-0018 stays in LunarHunt.
+- A new pinned tracking issue in `LUNARITYai/panopticon` holds the decision queue and the handoff.
+- OVERSEER copies over from #7 the newest decision-queue comment and the newest handoff note, with each open decision re-checked. #7 gets a final comment that points there.
+- Platform ADRs continue in panopticon from ADR-0023. Its `docs/decisions/README.md` notes that ADR-0018 stays in LunarHunt and that ADR-0015 is unused.
 
 **D10. Who runs what.**
-- Agents in a LunarHunt worktree cannot reach paths outside it, so Krzysztof runs the mirror clone and `git filter-repo`.
-- Krzysztof also writes the panopticon root Covenant, `.github/` and `.claude/` until Wardens run there.
-- Later steps run in a Claude Code session started in the panopticon checkout.
-- The visibility of the new repository is Krzysztof's setting. The history is already public in LunarHunt, so either choice adds no exposure.
+- Krzysztof does the following (agents in a LunarHunt worktree cannot reach paths outside it):
+  - runs the clone, `git filter-repo` and the secret scan;
+  - pushes the history;
+  - creates tags and releases.
+- Before any agent session writes in panopticon, Krzysztof:
+  - adds the root Covenant, Charter (`autonomy.phase: 0`), `.github/` and `.claude/`;
+  - builds the bundle and runs `wardens sync`, which writes the anchor;
+  - sets the `main` ruleset with the required checks and tag protection, CODEOWNERS for `wardens/**` and the Charter, and a read-only workflow token (ADR-0019 preconditions).
+  
+  Until then, agent sessions there are read-only.
+- LunarHunt is public as of 2026-12-21 (checked), so the imported history adds no exposure. New content and transferred issues are checked for secrets before panopticon is made public. Making it public cannot be undone.
 
 ### Consequences
 
 - Good, because other projects can take Wardens from a tagged release without a token.
-- Good, because the trusted-primary boundary changes only through a reviewed spec (D4).
-- Good, because LunarHunt keeps working unchanged and needs one human edit, not a cutover.
-- Bad, because two copies of the Wardens code exist until the unfreeze; the LunarHunt copy gets no fixes while frozen.
-- Bad, because a vendored bundle is a large generated file in each consumer's history, and its updates are manual pull requests.
+- Good, because the guarding bundle stays out of agents' reach and its bytes are pinned and traceable to a commit (D3, D4).
+- Good, because LunarHunt needs one human edit, not a cutover.
+- Bad, because two copies of the Wardens code exist until the unfreeze, and the LunarHunt copy gets no fixes, so no agent runs there meanwhile (D6).
+- Bad, because a vendored bundle is a large generated file in each consumer's history, and its updates are manual human pull requests.
+- Bad, because imported commits lose their signatures and SHAs.
 - Neutral, because ADR numbers 0018 (LunarHunt) and 0023+ (panopticon) no longer form one sequence.
 
 ### Confirmation
 
-- `LUNARITYai/panopticon` CI is green (build, test, lint, typecheck, `charter-validate`, `sync --check`, `doctor --ci`) before `v0.1.0` is tagged.
-- The D4 spec has `status: ready` and a Sentinel review before any consumer vendors the bundle.
-- `git log` in panopticon shows no bare `#N` that is not rewritten (D2).
-- Human: Krzysztof merges this pull request (`risk:high`, C-32).
+- Before the first push: gitleaks finds nothing in the rewritten history. This command prints nothing: `git log --format=%B import-base | grep -E '(^|[^A-Za-z0-9_/.&-])#[0-9]+'`.
+- Before the first agent PR in panopticon: the ruleset, tag protection and CODEOWNERS exist (D10).
+- Before `v0.1.0`:
+  - panopticon CI is green: build, test, lint, typecheck, `charter-validate`, `sync --check`, `doctor --ci`;
+  - the D4 spec has `status: ready` and a Sentinel round comment at its final commit;
+  - a `render` test with no Python toolchain produces a `lefthook.yml` without `uv` or `ruff` (D5).
+- Human: Krzysztof merges this pull request (`risk:high`, ADR-0008; the merge sets the status, ADR-0020).
 
 ## Pros and Cons of the Options
 
@@ -143,7 +193,7 @@ Sentinel reviews that spec and its pull request. Inside `LUNARITYai/panopticon` 
 
 ### a. Vendored bundle
 
-- Good, because it needs no token and keeps the bundle inside the trusted primary checkout.
+- Good, because it needs no token, and the pinned bytes sit in the trusted primary checkout.
 - Bad, because updates are manual and the file is large.
 
 ### b. GitHub Packages
@@ -161,6 +211,7 @@ Sentinel reviews that spec and its pull request. Inside `LUNARITYai/panopticon` 
 
 ## More Information
 
-- Issue #161. Extraction plan of 2026-12-21, reviewed by OVERSEER in the session where Krzysztof accepted all recommendations ("wszystko ok", 2026-12-21).
+- Issue #161. Krzysztof reviewed his extraction plan of 2026-12-21 with OVERSEER and accepted all recommendations ("all ok", 2026-12-21, in the OVERSEER session).
 - Amends ADR-0007: carries out the extraction it planned.
-- Related: ADR-0005 (engine and CLI), ADR-0008 (agent identity), ADR-0012 (worktrees), #73 (trusted primary), #93 (shim on PATH).
+- Amends ADR-0005 for consumer repositories: there the built bundle is committed (D3). Inside panopticon it stays uncommitted. The "Amended by" line in ADR-0005 is added in panopticon.
+- Related: ADR-0003 (Charter schema), ADR-0008 (agent identity), ADR-0012 (worktrees), ADR-0019 (human-only paths), #73 (trusted primary), #93 (shim on PATH).
